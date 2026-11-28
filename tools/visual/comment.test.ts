@@ -4,6 +4,7 @@ import {
   buildMarkdown,
   COMMENT_LIMIT,
   CommentTooLongError,
+  escapeHtml,
   postedLength,
   type Report,
 } from "./comment.ts";
@@ -11,6 +12,7 @@ import type { Pair } from "./compare.ts";
 
 const raw = `https://raw.githubusercontent.com/OnlyOneByte/Conveyor/${ASSETS_PLACEHOLDER}/pr-734`;
 const browseUrl = `https://github.com/OnlyOneByte/Conveyor/tree/${ASSETS_PLACEHOLDER}/pr-734`;
+const browseLine = `Every capture is in [pr-assets](${browseUrl}).`;
 
 const scene = (i: number, changed: boolean): Pair => ({
   file: `scene-${i}-1440.png`,
@@ -36,35 +38,56 @@ const report = (pairs: Pair[], over: Partial<Report> = {}): Report => ({
   ...over,
 });
 
-const counts = (md: string) => ({
-  listed: md.match(/\[scene-\d+ · 1440px\]\(/g)?.length ?? 0,
-  more: Number(md.match(/, and (\d+) more/)?.[1] ?? 0),
-});
+const allChanged = (count: number, over: Partial<Report> = {}) =>
+  buildMarkdown(
+    report(
+      scenes(count, () => true),
+      over,
+    ),
+  );
 
 const imageRows = (md: string) => md.split("\n").filter((line) => line.startsWith("| **")).length;
 
+const linkedNames = (md: string) => md.match(/\[scene-\d+ · 1440px\]\(/g)?.length ?? 0;
+
+const unnamed = (md: string, count: number) =>
+  Array.from({ length: count }, (_, i) => i).filter(
+    (i) => !new RegExp(`\\bscene-${i}(\\*\\*)? · 1440px`).test(md),
+  );
+
 describe("the visual comment fits in one GitHub comment", () => {
-  test("300 changed scenes: as many as fit keep their images, and every other one is named", () => {
-    const md = buildMarkdown(report(scenes(300, () => true)));
+  test("300 changed scenes: as many as fit keep their images, and every other one is linked", () => {
+    const md = allChanged(300);
     expect(postedLength(md)).toBeLessThanOrEqual(COMMENT_LIMIT);
     const rows = imageRows(md);
     expect(rows).toBeGreaterThan(0);
-    expect([counts(md).listed, counts(md).more]).toEqual([300 - rows, 0]);
+    expect(linkedNames(md)).toBe(300 - rows);
     expect(md).toContain(`${300 - rows} more changed scenes, without images`);
+    expect(md).toContain(browseLine);
   });
 
-  test("when even the names don't all fit, it names what fits and counts the rest", () => {
-    const md = buildMarkdown(
-      report(
-        scenes(300, () => true),
-        { limit: 20_000 },
-      ),
-    );
-    expect(postedLength(md)).toBeLessThanOrEqual(20_000);
-    const { listed, more } = counts(md);
-    expect(listed).toBeGreaterThan(0);
-    expect(more).toBeGreaterThan(0);
-    expect(imageRows(md) + listed + more).toBe(300);
+  test("388 changed scenes with long file names are all named, with the browse link", () => {
+    const long = scenes(388, () => true).map((p, i) => ({
+      ...p,
+      file: `scene-${i}-with-a-long-descriptive-name-${"x".repeat(40)}-1440.png`,
+    }));
+    const md = buildMarkdown(report(long));
+    expect(postedLength(md)).toBeLessThanOrEqual(COMMENT_LIMIT);
+    expect(unnamed(md, 388)).toEqual([]);
+    expect(md).toContain(browseLine);
+    expect(md).not.toMatch(/and \d+ more/);
+  });
+
+  test("when the links don't fit, every scene past the images is named in plain text", () => {
+    const md = allChanged(300, { limit: 12_000 });
+    expect(postedLength(md)).toBeLessThanOrEqual(12_000);
+    expect(linkedNames(md)).toBe(0);
+    expect(unnamed(md, 300)).toEqual([]);
+    expect(md).toContain(browseLine);
+  });
+
+  test("when even the plain names don't fit, it fails by name", () => {
+    expect(() => allChanged(300, { limit: 4_000 })).toThrow(CommentTooLongError);
   });
 
   test("300 unchanged scenes are named without images, and the changed ones keep theirs", () => {
@@ -73,22 +96,16 @@ describe("the visual comment fits in one GitHub comment", () => {
     expect(imageRows(md)).toBe(5);
     expect(md).toContain("<details><summary>295 unchanged</summary>");
     expect(md).toContain("scene-299 · 1440px");
-    expect(md).toContain(`[pr-assets](${browseUrl})`);
+    expect(md).toContain(browseLine);
     expect(md.match(/<img /g)?.length).toBe(10);
   });
 
   test("the limit counts the 40-character SHA that replaces the placeholder", () => {
-    const md = buildMarkdown(report(scenes(3, () => true)));
+    const md = allChanged(3);
     const placeholders = md.split(ASSETS_PLACEHOLDER).length - 1;
     expect(placeholders).toBeGreaterThan(0);
     expect(postedLength(md)).toBe(md.length + placeholders * (40 - ASSETS_PLACEHOLDER.length));
-    const tight = buildMarkdown(
-      report(
-        scenes(3, () => true),
-        { limit: postedLength(md) - 1 },
-      ),
-    );
-    expect(imageRows(tight)).toBeLessThan(3);
+    expect(imageRows(allChanged(3, { limit: postedLength(md) - 1 }))).toBeLessThan(3);
   });
 
   test("a comment that still overflows with every scene named fails by name", () => {
@@ -96,14 +113,19 @@ describe("the visual comment fits in one GitHub comment", () => {
       { length: 2000 },
       (_, i) => `after · scene-${i}@1440: **failed**: ${"x".repeat(40)}`,
     );
-    const run = () =>
-      buildMarkdown(
-        report(
-          scenes(300, () => true),
-          { notes },
-        ),
-      );
+    const run = () => allChanged(300, { notes });
     expect(run).toThrow(CommentTooLongError);
     expect(run).toThrow(/^the visual comment is \d+ characters .* over the 65536-character limit/);
+  });
+
+  test("scene names and notes are escaped, so they can't inject HTML or break a table row", () => {
+    const pairs = [{ ...scene(0, true), scene: '<img src=x onerror="a|b">&' }];
+    const notes = ["after · <script>alert(1)</script>: **failed**"];
+    const md = buildMarkdown(report(pairs, { notes }));
+    expect(md).not.toContain("<script>");
+    expect(md).not.toContain("<img src=x");
+    expect(md).toContain("&lt;img src=x onerror=&quot;a&#124;b&quot;&gt;&amp;");
+    expect(md).toContain("> - after · &lt;script&gt;alert(1)&lt;/script&gt;: **failed**");
+    expect(escapeHtml("a & b")).toBe("a &amp; b");
   });
 });

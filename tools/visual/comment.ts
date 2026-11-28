@@ -41,12 +41,23 @@ function deltas(p: Pair): string {
   return `${percent(p.diff.changed)} | ${percent(p.diff.touched)} | ${p.diff.maxChannel}/255`;
 }
 
-const label = (p: Pair) => `${p.scene} · ${p.width}px${p.kind === "gif" ? " · gif" : ""}`;
+const ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "|": "&#124;",
+};
+
+export const escapeHtml = (text: string) => text.replace(/[&<>"|]/g, (c) => ESCAPES[c] ?? c);
+
+const label = (p: Pair) =>
+  `${escapeHtml(p.scene)} · ${p.width}px${p.kind === "gif" ? " · gif" : ""}`;
 
 function table(pairs: Pair[], beforeUrl: string, afterUrl: string): string {
   const rows = pairs.map(
     (p) =>
-      `| **${p.scene}** · ${p.width}px${p.kind === "gif" ? " · gif" : ""} | ${cell(p.before, `${beforeUrl}/${p.file}`, p.width)} | ${cell(p.after, `${afterUrl}/${p.file}`, p.width)} | ${deltas(p)} |`,
+      `| **${escapeHtml(p.scene)}** · ${p.width}px${p.kind === "gif" ? " · gif" : ""} | ${cell(p.before, `${beforeUrl}/${p.file}`, p.width)} | ${cell(p.after, `${afterUrl}/${p.file}`, p.width)} | ${deltas(p)} |`,
   );
   return [
     `| Scene | Before | After | Δ pixels (> ${CHANNEL_NOISE}/255) | Any Δ | Largest Δ |`,
@@ -72,25 +83,28 @@ export interface Report {
 
 interface Shape {
   imaged: number;
-  listed: number;
+  links: boolean;
   unchangedNames: boolean;
 }
+
+const captures = (browseUrl?: string) =>
+  browseUrl ? ` Every capture is in [pr-assets](${browseUrl}).` : "";
 
 function changedPart(changed: Pair[], shape: Shape, report: Report): string[] {
   const parts = [table(changed.slice(0, shape.imaged), report.beforeUrl, report.afterUrl)];
   const rest = changed.slice(shape.imaged);
   if (rest.length === 0) return parts;
-  const shown = rest.slice(0, shape.listed);
-  const more = rest.length - shown.length;
-  const tail = more > 0 ? `, and ${more} more` : "";
+  const names = shape.links
+    ? linked(rest, report.beforeUrl, report.afterUrl)
+    : rest.map(label).join(", ");
   parts.push(
-    `${rest.length} more changed scenes, without images to keep this comment under GitHub's size limit: ${linked(shown, report.beforeUrl, report.afterUrl)}${tail}`,
+    `${rest.length} more changed scenes, without images to keep this comment under GitHub's size limit: ${names}.${captures(report.browseUrl)}`,
   );
   return parts;
 }
 
 function unchangedPart(same: Pair[], shape: Shape, browseUrl?: string): string {
-  const where = browseUrl ? ` Their captures are in [pr-assets](${browseUrl}).` : "";
+  const where = captures(browseUrl);
   if (!shape.unchangedNames) return `${same.length} scenes are unchanged.${where}`;
   const body = [same.map(label).join(", "), where.trim()].filter(Boolean).join("\n\n");
   return `<details><summary>${same.length} unchanged</summary>\n\n${body}\n\n</details>`;
@@ -102,7 +116,8 @@ function compose(report: Report, shape: Shape): string {
   const same = pairs.filter((p) => !isChanged(p));
   const subtle = changed.filter(isSubtle);
   const parts = [MARKER, `### ${title ?? "Visual changes"}`];
-  if (notes.length > 0) parts.push(["> [!WARNING]", ...notes.map((n) => `> - ${n}`)].join("\n"));
+  if (notes.length > 0)
+    parts.push(["> [!WARNING]", ...notes.map((n) => `> - ${escapeHtml(n)}`)].join("\n"));
   if (pairs.length === 0) parts.push("No screenshots were captured.");
   else if (changed.length === 0) parts.push("No visible changes in any scene.");
   else parts.push(...changedPart(changed, shape, report));
@@ -116,10 +131,9 @@ function compose(report: Report, shape: Shape): string {
   return `${parts.join("\n\n")}\n`;
 }
 
-function largest(count: number, fits: (n: number) => boolean): number {
-  let n = count;
-  while (n > 0 && !fits(n)) n--;
-  return n;
+function largest(count: number, fits: (n: number) => boolean): number | undefined {
+  for (let n = count; n >= 0; n--) if (fits(n)) return n;
+  return undefined;
 }
 
 export function buildMarkdown(report: Report): string {
@@ -127,16 +141,15 @@ export function buildMarkdown(report: Report): string {
   const total = report.pairs.filter(isChanged).length;
   const fits = (shape: Shape) => postedLength(compose(report, shape)) <= limit;
   for (const unchangedNames of [true, false]) {
-    const full = { imaged: total, listed: 0, unchangedNames };
+    const full = { imaged: total, links: true, unchangedNames };
     if (fits(full)) return compose(report, full);
   }
-  const imaged = largest(total, (n) => fits({ imaged: n, listed: total, unchangedNames: false }));
-  const listed = largest(total, (n) => fits({ imaged, listed: n, unchangedNames: false }));
-  const shape = { imaged, listed, unchangedNames: false };
-  const markdown = compose(report, shape);
-  const length = postedLength(markdown);
-  if (length > limit) throw new CommentTooLongError(length, limit);
-  return markdown;
+  for (const links of [true, false]) {
+    const imaged = largest(total, (n) => fits({ imaged: n, links, unchangedNames: false }));
+    if (imaged !== undefined) return compose(report, { imaged, links, unchangedNames: false });
+  }
+  const bare = compose(report, { imaged: 0, links: false, unchangedNames: false });
+  throw new CommentTooLongError(postedLength(bare), limit);
 }
 
 const USAGE =
