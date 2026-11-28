@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { PNG } from "pngjs";
-import { buildMarkdown, isChanged, isSubtle, type Pair, pixelDiff } from "./compare.ts";
+import { buildMarkdown } from "./comment.ts";
+import { isChanged, isSubtle, type Pair, pixelDiff } from "./compare.ts";
 import { solid } from "./fixtures.ts";
 
 function shifted(size: number, patch: number, by: number): Buffer {

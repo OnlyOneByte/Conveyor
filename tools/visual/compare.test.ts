@@ -2,15 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  buildMarkdown,
-  isChanged,
-  MARKER,
-  manifestNotes,
-  type Pair,
-  pairUp,
-  readNotes,
-} from "./compare.ts";
+import { buildMarkdown, MARKER } from "./comment.ts";
+import { isChanged, manifestNotes, type Pair, pairUp, readNotes } from "./compare.ts";
 import { solid } from "./fixtures.ts";
 import { sampleFrames } from "./gif.ts";
 
