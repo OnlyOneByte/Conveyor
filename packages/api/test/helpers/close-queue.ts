@@ -12,7 +12,10 @@ export interface QueueParts {
     disconnect(): void;
   };
   redis: { disconnect(): void };
-  jobQueue: { obliterate(opts: { force: boolean }): Promise<unknown> };
+  jobQueue: {
+    obliterate(opts: { force: boolean }): Promise<unknown>;
+    waitUntilReady(): Promise<unknown>;
+  };
 }
 
 function untilEnded(connection: QueueParts["connection"], withinMs: number): Promise<void> {
@@ -48,4 +51,24 @@ export async function closeQueue(
     parts.connection.disconnect();
     parts.redis.disconnect();
   }
+}
+
+function within<T>(what: string, pending: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} within ${ms} ms`)), ms);
+  });
+  return Promise.race([pending, late]).finally(() => clearTimeout(timer));
+}
+
+export async function settledQueueEnd(
+  url: string | undefined,
+  parts: QueueParts = { connection, redis, jobQueue },
+  withinMs = QUEUE_TEARDOWN_MS,
+): Promise<void> {
+  if (url)
+    await within("BullMQ didn't finish connecting", parts.jobQueue.waitUntilReady(), withinMs);
+  parts.redis.disconnect();
+  if (parts.connection.status === "end") parts.connection.disconnect();
+  else await untilEnded(parts.connection, withinMs);
 }

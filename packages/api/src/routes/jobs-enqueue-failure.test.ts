@@ -15,9 +15,9 @@ import { join } from "node:path";
 import { CANCEL_TTL_SECONDS, jobCancelKey } from "@conveyor/shared";
 import { openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
-import { closeQueue } from "../../test/helpers/close-queue.ts";
+import { closeQueue, settledQueueEnd } from "../../test/helpers/close-queue.ts";
 import { registerErrorReplies } from "../error-replies.js";
-import { connection, jobQueue, redis } from "../queue.js";
+import { connection, jobQueue } from "../queue.js";
 import { registerJobRoutes } from "./jobs.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-enqueue-failure-"));
@@ -36,18 +36,8 @@ const spies = () => ({
 });
 let fakes: ReturnType<typeof spies>;
 
-async function settledEnd(): Promise<void> {
-  connection.disconnect();
-  redis.disconnect();
-  const deadline = Date.now() + 5000;
-  while (connection.status !== "end") {
-    if (Date.now() > deadline) throw new Error(`queue connection still ${connection.status}`);
-    await Bun.sleep(5);
-  }
-}
-
 beforeAll(async () => {
-  await settledEnd();
+  await settledQueueEnd(process.env.REDIS_URL);
   fakes = spies();
   process.env.DB_PATH = join(dir, "conveyor.db");
   openDb();
