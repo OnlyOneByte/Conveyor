@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "capture": "bun capture.ts",
-    "compare": "bun compare.ts",
+    "comment": "bun comment.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bash test-each.sh"
   },

@@ -1,10 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { join } from "node:path";
 import { PNG } from "pngjs";
 import { messageOf } from "./errors.ts";
-
-export const MARKER = "<!-- conveyor-visual -->";
 
 export const CHANNEL_NOISE = 16;
 
@@ -101,36 +98,6 @@ export function isChanged(p: Pair): boolean {
   return p.diff.touched > 0;
 }
 
-function cell(present: boolean, url: string, width: number): string {
-  if (!present) return "_none_";
-  const shown = width >= 1000 ? 420 : 200;
-  return `<a href="${url}"><img src="${url}" width="${shown}"></a>`;
-}
-
-function percent(share: number): string {
-  if (share > 0 && share < 0.0001) return "<0.01%";
-  return `${(share * 100).toFixed(share < 0.01 ? 2 : 1)}%`;
-}
-
-function deltas(p: Pair): string {
-  if (!p.before) return "new | new | new";
-  if (!p.after) return "removed | removed | removed";
-  if (!p.diff) return "— | — | —";
-  return `${percent(p.diff.changed)} | ${percent(p.diff.touched)} | ${p.diff.maxChannel}/255`;
-}
-
-function table(pairs: Pair[], beforeUrl: string, afterUrl: string): string {
-  const rows = pairs.map(
-    (p) =>
-      `| **${p.scene}** · ${p.width}px${p.kind === "gif" ? " · gif" : ""} | ${cell(p.before, `${beforeUrl}/${p.file}`, p.width)} | ${cell(p.after, `${afterUrl}/${p.file}`, p.width)} | ${deltas(p)} |`,
-  );
-  return [
-    `| Scene | Before | After | Δ pixels (> ${CHANNEL_NOISE}/255) | Any Δ | Largest Δ |`,
-    "|---|---|---|---|---|---|",
-    ...rows,
-  ].join("\n");
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -159,75 +126,4 @@ export function readNotes(dir: string, side: string): string[] {
   } catch (err) {
     return [`${side}: manifest.json unreadable: ${messageOf(err)}`];
   }
-}
-
-export interface Report {
-  pairs: Pair[];
-  beforeUrl: string;
-  afterUrl: string;
-  notes?: string[];
-  title?: string;
-  footer?: string;
-}
-
-export function buildMarkdown({
-  pairs,
-  beforeUrl,
-  afterUrl,
-  notes = [],
-  title,
-  footer,
-}: Report): string {
-  const changed = pairs.filter(isChanged);
-  const same = pairs.filter((p) => !isChanged(p));
-  const subtle = changed.filter(isSubtle);
-  const parts = [MARKER, `### ${title ?? "Visual changes"}`];
-  if (notes.length > 0) parts.push(["> [!WARNING]", ...notes.map((n) => `> - ${n}`)].join("\n"));
-  if (pairs.length === 0) parts.push("No screenshots were captured.");
-  else if (changed.length === 0) parts.push("No visible changes in any scene.");
-  else parts.push(table(changed, beforeUrl, afterUrl));
-  if (subtle.length > 0) {
-    parts.push(
-      `${subtle.length} of these changed faintly: no pixel moved by more than ${CHANNEL_NOISE}/255, but some moved (shading, tone mapping, a theme colour). Compare them pixel by pixel; side by side they look the same.`,
-    );
-  }
-  if (same.length > 0) {
-    parts.push(
-      `<details><summary>${same.length} unchanged</summary>\n\n${table(same, beforeUrl, afterUrl)}\n\n</details>`,
-    );
-  }
-  if (footer) parts.push(footer);
-  return `${parts.join("\n\n")}\n`;
-}
-
-if (import.meta.main) {
-  const { values } = parseArgs({
-    options: {
-      before: { type: "string" },
-      after: { type: "string" },
-      "before-url": { type: "string" },
-      "after-url": { type: "string" },
-      title: { type: "string" },
-      footer: { type: "string" },
-      out: { type: "string" },
-    },
-  });
-  if (!values.before || !values.after) {
-    console.error(
-      "usage: bun compare.ts --before <dir> --after <dir> [--before-url <url>] [--after-url <url>] [--out <file>]",
-    );
-    process.exit(2);
-  }
-  const beforeDir = resolve(values.before);
-  const afterDir = resolve(values.after);
-  const markdown = buildMarkdown({
-    pairs: pairUp(beforeDir, afterDir),
-    beforeUrl: values["before-url"] ?? beforeDir,
-    afterUrl: values["after-url"] ?? afterDir,
-    notes: [...readNotes(beforeDir, "before"), ...readNotes(afterDir, "after")],
-    title: values.title,
-    footer: values.footer,
-  });
-  if (values.out) await Bun.write(values.out, markdown);
-  else process.stdout.write(markdown);
 }
