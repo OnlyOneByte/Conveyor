@@ -1,4 +1,5 @@
 import type { Page } from "playwright";
+import { settleRoute } from "../errors.ts";
 import { type StepRunner, wrongKind } from "../step.ts";
 
 declare module "../step.ts" {
@@ -42,10 +43,8 @@ export const step: StepRunner = {
     const held = hold(page, stall);
     await page.route(stall, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
-      if (await held()) return route.abort("internetdisconnected");
-      return route.fulfill({ status, json }).catch((err: unknown) => {
-        if (!page.isClosed()) throw err;
-      });
+      if (await held()) return settleRoute(route.abort("internetdisconnected"));
+      return settleRoute(route.fulfill({ status, json }));
     });
   },
 };

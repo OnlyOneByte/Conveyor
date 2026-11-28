@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "playwright";
+import { settleRoute } from "./errors.ts";
 
 const writes = new WeakMap<Page, string[]>();
 
@@ -36,7 +37,7 @@ export async function unblockEditor(page: Page, root: string, delayMs = 0): Prom
     if (delayMs)
       await page.route(`**/${chunk}`, async (route) => {
         await Bun.sleep(delayMs);
-        await route.continue();
+        await settleRoute(route.continue());
       });
   }
 }
