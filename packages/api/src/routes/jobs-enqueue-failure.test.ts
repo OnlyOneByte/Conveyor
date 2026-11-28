@@ -15,13 +15,10 @@ import { join } from "node:path";
 import { CANCEL_TTL_SECONDS, jobCancelKey } from "@conveyor/shared";
 import { openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
-import { closeQueue } from "../../test/helpers/close-queue.ts";
+import { closeQueue, settledQueueEnd } from "../../test/helpers/close-queue.ts";
 import { registerErrorReplies } from "../error-replies.js";
-import { connection, jobQueue, redis } from "../queue.js";
+import { connection, jobQueue } from "../queue.js";
 import { registerJobRoutes } from "./jobs.js";
-
-connection.disconnect();
-redis.disconnect();
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-enqueue-failure-"));
 const previous = process.env.DB_PATH;
@@ -32,13 +29,16 @@ const request = {
   profileId: "orca/klipper-pla-0.2",
 };
 
-const fakes = {
+const spies = () => ({
   add: spyOn(jobQueue, "add").mockRejectedValue(new Error("Connection is closed.")),
   remove: spyOn(jobQueue, "remove").mockResolvedValue(1),
   set: spyOn(connection, "set").mockResolvedValue("OK"),
-};
+});
+let fakes: ReturnType<typeof spies>;
 
 beforeAll(async () => {
+  await settledQueueEnd(process.env.REDIS_URL);
+  fakes = spies();
   process.env.DB_PATH = join(dir, "conveyor.db");
   openDb();
   registerErrorReplies(app);
