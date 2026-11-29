@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { PrintHandle, PrintStatus } from "@conveyor/shared";
 import { elegoo } from "./index";
-import { MAX_BAD_STATUS_FRAMES } from "./socket";
+import { MAX_BAD_STATUS_FRAMES } from "./stream";
 
 const RealWebSocket = globalThis.WebSocket;
 const BAD = "<html>busy</html>";
@@ -13,23 +13,20 @@ afterEach(() => {
 
 class PushSocket {
   static pushes: string[] = [];
-  static hangsUp = false;
   static closed = 0;
   onmessage: ((ev: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   onclose: (() => void) | null = null;
   constructor(readonly url: string) {
     for (const data of PushSocket.pushes) queueMicrotask(() => this.onmessage?.({ data }));
-    if (PushSocket.hangsUp) queueMicrotask(() => this.onclose?.());
   }
   close() {
     PushSocket.closed++;
   }
 }
 
-function usePushes(pushes: string[], hangsUp = false) {
+function usePushes(pushes: string[]) {
   PushSocket.pushes = pushes;
-  PushSocket.hangsUp = hangsUp;
   PushSocket.closed = 0;
   Reflect.set(globalThis, "WebSocket", PushSocket);
 }
@@ -85,9 +82,9 @@ describe("elegoo status stream", () => {
 
   test("a readable status frame resets the unreadable-frame count", async () => {
     const bad = Array(MAX_BAD_STATUS_FRAMES - 1).fill(BAD);
-    usePushes([...bad, statusFrame(13, 40), ...bad], true);
+    usePushes([...bad, statusFrame(13, 40), ...bad, statusFrame(9, 100)]);
     const seen = await drainStatus();
-    expect(seen.map((s) => s.state)).toEqual(["transferring", "printing"]);
+    expect(seen.map((s) => s.state)).toEqual(["transferring", "printing", "done"]);
   });
 
   test("an sdcp/error before printing is observed fails the print with its code", async () => {
@@ -120,18 +117,16 @@ describe("elegoo status stream", () => {
         Topic: "sdcp/status/mb",
         Data: { Status: { CurrentStatus: [1], PrintInfo: { Status: 13, Progress: 5, ...info } } },
       });
-    usePushes(
-      [
-        layered({ CurrentTicks: 4160.40348639997, TotalTicks: 9193 }),
-        layered({ CurrentLayer: 100, TotalLayer: 1000, CurrentTicks: 3600, TotalTicks: 36000 }),
-        layered({ CurrentLayer: 0, TotalLayer: 0, CurrentTicks: 0, TotalTicks: 0 }),
-        layered({ CurrentLayer: 2.5, CurrentTicks: 5_000, TotalTicks: 4_000 }),
-        layered({ CurrentTicks: -5, TotalTicks: 100 }),
-      ],
-      true,
-    );
+    usePushes([
+      layered({ CurrentTicks: 4160.40348639997, TotalTicks: 9193 }),
+      layered({ CurrentLayer: 100, TotalLayer: 1000, CurrentTicks: 3600, TotalTicks: 36000 }),
+      layered({ CurrentLayer: 0, TotalLayer: 0, CurrentTicks: 0, TotalTicks: 0 }),
+      layered({ CurrentLayer: 2.5, CurrentTicks: 5_000, TotalTicks: 4_000 }),
+      layered({ CurrentTicks: -5, TotalTicks: 100 }),
+      statusFrame(9, 100),
+    ]);
     const seen = await drainStatus();
-    expect(seen.slice(1)).toStrictEqual([
+    expect(seen.slice(1, -1)).toStrictEqual([
       { state: "printing", progress: 0.05, print: { secondsLeft: 5033 } },
       {
         state: "printing",

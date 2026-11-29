@@ -1,28 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { type PrintStatus, StageError } from "@conveyor/shared";
+import { StageError } from "@conveyor/shared";
 import { formatHostPort, hostPortOf, parseHostPort } from "@conveyor/shared/address";
 import { AckFrame, decodeFrame, ReplyFrame } from "./frames.js";
-import { toPrintStatus } from "./print-status.js";
-import {
-  buildCommand,
-  exhaustive,
-  parsePushFrame,
-  SDCP_CMD,
-  type SdcpPush,
-  type SdcpRead,
-} from "./sdcp.js";
+import { buildCommand, exhaustive, type SdcpRead } from "./sdcp.js";
 import { wsPort } from "./settings.js";
 
 const COMMAND_TIMEOUT_MS = 15000;
-export const MAX_BAD_STATUS_FRAMES = 3;
-
-interface StatusStream {
-  address: string;
-  mainboardId: string;
-  idleTimeoutMs: number;
-  filename?: string;
-  priorTask?: string;
-}
 
 export class SdcpRejectedError extends StageError {
   constructor(message: string) {
@@ -138,101 +121,4 @@ export function sendCommand(
           : undefined,
       );
   });
-}
-
-function badCountAfter(read: SdcpRead<SdcpPush>, count: number): number {
-  if (read.kind === "malformed") return count + 1;
-  if (read.kind === "frame" && read.frame.kind === "status") return 0;
-  return count;
-}
-
-export async function* streamStatus(
-  { address, mainboardId, idleTimeoutMs, filename, priorTask }: StatusStream,
-  signal?: AbortSignal,
-): AsyncIterable<PrintStatus> {
-  const queue: PrintStatus[] = [];
-  let wake: (() => void) | null = null;
-  let closed = false;
-  let failure: StageError | null = null;
-  let badFrames = 0;
-  let printing: PrintStatus | undefined;
-  let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  let refreshTimer: ReturnType<typeof setInterval> | undefined;
-  const notify = () => {
-    wake?.();
-    wake = null;
-  };
-  const stop = () => {
-    closed = true;
-    notify();
-  };
-  const fail = (error: StageError) => {
-    failure = error;
-    stop();
-  };
-  const restartIdleTimer = () => {
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(
-      () =>
-        fail(
-          new StageError(
-            "transport",
-            `elegoo status from ${address}: no print status for ${idleTimeoutMs} ms`,
-          ),
-        ),
-      idleTimeoutMs,
-    );
-  };
-
-  const ws = new WebSocket(socketUrl(address));
-  const requestStatus = () =>
-    ws.send(
-      buildCommand(mainboardId, SDCP_CMD.STATUS, {}, randomUUID(), Math.floor(nowMs() / 1000)),
-    );
-  ws.onopen = () => {
-    refreshTimer = setInterval(requestStatus, idleTimeoutMs / 2);
-  };
-  ws.onmessage = (ev) => {
-    const read = parsePushFrame(String(ev.data));
-    badFrames = badCountAfter(read, badFrames);
-    switch (read.kind) {
-      case "other":
-        return;
-      case "malformed":
-        if (badFrames < MAX_BAD_STATUS_FRAMES) return;
-        return fail(
-          new StageError(
-            "transport",
-            `elegoo status from ${address}: ${badFrames} unreadable frames since the last status, last: ${read.reason}`,
-          ),
-        );
-      case "frame": {
-        const status = toPrintStatus(read.frame, { filename, priorTask, printing });
-        if (!status) return;
-        if (status.state === "printing") printing = status;
-        if (read.frame.kind === "status") restartIdleTimer();
-        queue.push(status);
-        return notify();
-      }
-      default:
-        return exhaustive(read);
-    }
-  };
-  ws.onclose = stop;
-  ws.onerror = stop;
-  signal?.addEventListener("abort", stop, { once: true });
-  restartIdleTimer();
-
-  try {
-    while (!closed && !signal?.aborted) {
-      if (queue.length === 0) await new Promise<void>((r) => (wake = r));
-      for (let next = queue.shift(); next !== undefined; next = queue.shift()) yield next;
-    }
-  } finally {
-    clearTimeout(idleTimer);
-    clearInterval(refreshTimer);
-    signal?.removeEventListener("abort", stop);
-    ws.close();
-  }
-  if (failure) throw failure;
 }

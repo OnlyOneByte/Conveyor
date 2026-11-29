@@ -21,7 +21,8 @@ import { pruneLocalFiles } from "./prune.js";
 import { elegooStatusOnce, readinessOf } from "./ready.js";
 import { SDCP_CMD } from "./sdcp.js";
 import { statusTimeoutMs, wholeSetting, wsPort } from "./settings.js";
-import { printerEndpoint, SdcpRejectedError, sendCommand, streamStatus } from "./socket.js";
+import { printerEndpoint, SdcpRejectedError, sendCommand } from "./socket.js";
+import { streamStatus } from "./stream.js";
 
 const STUB = process.env.CONVEYOR_ENGINE_STUB === "1";
 export const START_TIMEOUT_ENV = "ELEGOO_START_TIMEOUT_MS";
