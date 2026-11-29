@@ -109,6 +109,7 @@ test("one page's change captures only the scenes that reach it", () => {
     "printers-down-retry",
     "queued-held",
     "queued-free",
+    "jobs-arrows-keys-off",
   ]);
   const receipt = named("packages/web/src/lib/components/JobReceipt.svelte");
   expect(receipt).toContain("receipt-printed");

@@ -6,15 +6,15 @@ const moves: [string, string][] = [
   ["ArrowDown", "canceled"],
   ["ArrowDown", "failed"],
   ["ArrowDown", "failed"],
-  ["Home", "done"],
   ["End", "failed"],
-  ["j", "failed"],
+  ["Home", "done"],
+  ["j", "done"],
 ];
 
 const walk: Step[] = moves.flatMap(([key, state]): Step[] => [
   { press: key },
-  { waitFor: `main a.row.s-${state}:focus`, timeout: 3000 },
   { wait: 400 },
+  { waitFor: `main a.row.s-${state}:focus`, timeout: 3000 },
 ]);
 
 export const scenes: Scene[] = [
