@@ -261,30 +261,33 @@ change in their own PR and need a second, independent review; the list and the g
 
 ### Settings drift
 
-`scripts/checks/env-settings.test.ts` runs in `bun test`. It keeps the settings the API and worker read in step with
+`scripts/checks/env-settings.test.ts` runs in `bun test`, with its scanner and exception tables in `env-settings.ts`. It keeps the settings the API and worker read in step with
 `docs/self-hosting.md`, `.env.example` and `docker-compose.yml`.
 
 - **What it finds:** in the non-test sources of `packages/api`, `packages/worker`, `packages/shared` and `plugins/*/*`:
-  - `env.NAME` and `env["NAME"]`, on `env` or `process.env`;
-  - destructured reads (`const { NAME } = process.env`);
+  - `env.NAME`, `env?.NAME`, `env["NAME"]` and `env?.["NAME"]`, on `env` or `process.env`;
+  - destructured reads, with or without a rename or a default (`const { NAME = "1" } = process.env`);
   - `env[ID]` where the same file sets `ID = "NAME"`;
   - any `X_ENV = "NAME"` constant;
-  - a quoted name with a setting prefix (`CONVEYOR_`, `ELEGOO_`, `MOONRAKER_`, `PRINTER_`, `UPLOAD_`, `MAX_UPLOAD_`, `WORKER_`).
+  - with a setting prefix (`CONVEYOR_`, `ELEGOO_`, `MOONRAKER_`, `PRINTER_`, `UPLOAD_`, `MAX_UPLOAD_`, `WORKER_`): a quoted name, and a `.NAME` property read off any object, so an env passed in under another name still counts.
 - **Who reads it:**
   - A read under `packages/api` belongs to the api, and a read under `packages/worker` or `plugins` to the worker.
   - A name read in `packages/shared` must be listed in the test's `SHARED_READERS`, with the services that use it.
 - **What it requires:**
   - Each setting has a row in the settings table and a line in `.env.example`.
   - Each service that reads a setting gets it in its own Compose `environment:`, and no service gets a setting it doesn't read.
+  - Each Compose line passes its own value, as `NAME=${NAME:-default}`, unless the name is internal or fixed in Compose. No line has an empty value, and no service names a key twice.
   - Every exception is listed with a reason: internal paths, docs-only, fixed in Compose, or not read by code.
   - A documented or listed name the code no longer reads fails, and so does an exception for one.
+- **What fails rather than passing unseen:** any `env[...]` or `env?.[...]` whose key isn't a quoted name or a local constant: a member such as `KEYS.x`, a template literal, or a concatenation. Name the setting in a constant instead.
+  - The one exception is `GENERIC_PARSERS`, which allows a single parameter name in each of three files: `envVar` in `heartbeat.ts`, and `name` in Moonraker's `poll.ts` and Elegoo's `settings.ts`. Those parsers' callers pass names the scan counts.
+  - Any other unnamed key in those files still fails, and an entry whose key no longer appears there fails too.
 - **What it can't see:**
-  - A name built at run time (concatenation, a template string).
-  - A name passed through a variable other than a local `ID = "NAME"` or an `X_ENV` constant, or an unprefixed name passed straight to a helper.
-  - The three generic parsers in `GENERIC_PARSERS` read `env[name]` with the name as a parameter. They're allowed because their callers pass names the scan counts, but a caller passing something else goes unseen.
+  - An unprefixed name read off an env passed in under another name (`source.LOG_LEVEL`), or destructured from one.
+  - An unprefixed name passed straight to a helper, other than through an `X_ENV` constant.
+  - A caller of a generic parser that passes a name built at run time.
   - Reads in `packages/web`, `scripts` or `tools`.
-  - A quoted, prefixed string that isn't a setting counts as one. That's a false alarm rather than a miss.
-- **On failure:** any other `env[...]` the scan can't name fails the test. Name the setting in a constant, or add the file to `GENERIC_PARSERS` with a reason.
+  - A quoted or property name with a setting prefix that isn't a setting counts as one. That's a false alarm rather than a miss.
 
 ### Dependency audit
 
