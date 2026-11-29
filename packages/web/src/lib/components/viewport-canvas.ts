@@ -16,6 +16,8 @@ export function memoiseImport<T>(load: () => Promise<T>): () => Promise<T> {
 
 export const NO_WEBGL = "The 3D preview needs WebGL, which this browser has turned off.";
 
+export const NO_RENDERER = "The 3D preview couldn't start in this browser.";
+
 type Probe = { getContext(kind: string): unknown };
 
 export function hasWebGL(make: () => Probe = () => document.createElement("canvas")): boolean {
