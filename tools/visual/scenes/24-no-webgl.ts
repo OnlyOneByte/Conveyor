@@ -15,6 +15,7 @@ export const scenes: Scene[] = [
     fullPage: false,
     steps: [
       { noWebgl: true },
+      { unfetched: "ViewportCanvas", route: "/" },
       { waitFor: "h1 >> text=What are we making?" },
       { waitFor: NOTE },
       { absent: "canvas" },
@@ -70,6 +71,7 @@ export const scenes: Scene[] = [
     fullPage: false,
     steps: [
       { noWebgl: "webgl1" },
+      { unfetched: "ViewportCanvas", route: "/" },
       { waitFor: "h1 >> text=What are we making?" },
       { waitFor: OLD },
       { absent: NOTE },

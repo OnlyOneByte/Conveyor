@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { EMPTY_CATALOG } from "#lib/make.js";
-import { load } from "./+page";
+import { _loadWith, load } from "./+page";
 
 const OPEN = { authEnabled: false, authenticated: false };
 const LOCKED = { authEnabled: true, authenticated: false };
@@ -15,8 +15,8 @@ const answering = (byPath: Record<string, unknown>, down: string[] = []): typeof
     { preconnect: () => {} },
   );
 
-const run = (auth: typeof OPEN, fetchFn: typeof fetch, search = "") =>
-  Reflect.apply(load, undefined, [
+const run = (auth: typeof OPEN, fetchFn: typeof fetch, search = "", using = load) =>
+  Reflect.apply(using, undefined, [
     {
       url: new URL(`http://conveyor.test/${search}`),
       fetch: fetchFn,
@@ -67,5 +67,35 @@ describe("Make's load", () => {
       (e: unknown) => e,
     );
     expect(redirected).toMatchObject({ status: 307, location: "/jobs/seed%20printed" });
+  });
+
+  test("signed in, Make starts the 3D preview's preload; signed out, it doesn't", async () => {
+    const asked = { count: 0 };
+    const counted = _loadWith(() => {
+      asked.count++;
+    });
+    await (await run(OPEN, answering({}), "", counted)).catalog;
+    expect(asked.count).toBe(1);
+    await (await run(LOCKED, answering({}), "", counted)).catalog;
+    expect(asked.count).toBe(1);
+  });
+
+  test("Make's own load checks the browser for WebGL 2 before it preloads", async () => {
+    const real = Reflect.get(globalThis, "document");
+    const asked: string[] = [];
+    Reflect.set(globalThis, "document", {
+      createElement: () => ({
+        getContext: (kind: string) => {
+          asked.push(kind);
+          return kind === "webgl2" ? {} : null;
+        },
+      }),
+    });
+    try {
+      await (await run(OPEN, answering({}))).catalog;
+    } finally {
+      Reflect.set(globalThis, "document", real);
+    }
+    expect(asked).toEqual(["webgl2"]);
   });
 });
