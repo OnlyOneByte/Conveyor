@@ -1,10 +1,20 @@
 <script lang="ts">
   import { singleKeyShortcuts } from "#lib/preferences.js";
-  import { SHEET } from "#lib/shortcuts.js";
   import Button from "#lib/ui/Button.svelte";
   import Dialog from "#lib/ui/Dialog.svelte";
   import Switch from "#lib/ui/Switch.svelte";
   export let open = false;
+
+  const SHEET: [string, string][] = [
+    ["⌘K / Ctrl K", "Open the command menu"],
+    ["N", "New print"],
+    ["G then M, J, P or S", "Go to Make, Jobs, Printers or Settings"],
+    ["T", "Switch theme"],
+    ["J / K", "Next or previous job (Jobs)"],
+    ["C / R", "Cancel or retry the selected job (Jobs)"],
+    ["/", "Focus the filter (Jobs)"],
+    ["?", "Show these shortcuts"],
+  ];
 </script>
 
 <Dialog title="Keyboard shortcuts" bind:open>

@@ -55,6 +55,6 @@ export function failureText(stage: string, reason: string): FailureText {
     title,
     detail: known
       ? known[1]
-      : "Something went wrong at this step. Retry, or open Details to see what Conveyor said.",
+      : "Something went wrong at this step. Retry, or open Technical details to see why.",
   };
 }

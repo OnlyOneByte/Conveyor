@@ -22,6 +22,12 @@ const touch = (
 
 export const scenes: Scene[] = [
   touch("touch-home", "/", "text=How big?", [{ wait: 800 }, { targets: SHELL }]),
+  touch("touch-make-options", "/", "text=What's inside?", [
+    { wait: 800 },
+    { targets: ".fields.cbgrid, .dock" },
+    { scroll: ".fields.cbgrid" },
+    { wait: 300 },
+  ]),
   touch("touch-receipt-failed", "/jobs/seed-failed", "text=didn't finish", [
     { wait: 800 },
     { targets: `${SHELL}, main` },
