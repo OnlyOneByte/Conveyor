@@ -5,11 +5,12 @@
   import { page } from "$app/state";
   import type { JobPageData } from "./+page.js";
   import type { PageData } from "./$types";
-  import JobPage from "./JobPage.svelte";
+  import type JobPageView from "./JobPage.svelte";
 
   export let data: PageData;
 
   let shown: JobPageData | null = null;
+  let JobPage: typeof JobPageView | null = null;
   let shownId = "";
   let failed: string | null = null;
   afterNavigate(({ to }) => {
@@ -21,9 +22,11 @@
   function show(pending: Promise<JobPageData>, id: string) {
     failed = null;
     if (id !== shownId) [shown, shownId] = [null, id];
-    void pending.then(
-      (loaded) => {
-        if (pending === data.page) shown = loaded;
+    void Promise.all([pending, data.view]).then(
+      ([loaded, view]) => {
+        if (pending !== data.page) return;
+        JobPage = view;
+        shown = loaded;
       },
       (e: unknown) => {
         if (pending === data.page) failed = e instanceof Error ? e.message : String(e);
@@ -44,8 +47,8 @@
     <ErrorDetails detail={failed || null} />
     <button class="btn primary" type="button" on:click={() => refreshAll()}>Try again</button>
   </section>
-{:else if shown}
-  <JobPage data={shown} />
+{:else if shown && JobPage}
+  <svelte:component this={JobPage} data={shown} />
 {:else}
   <Skeleton kind="receipt" count={4} label="Loading the job" />
 {/if}

@@ -12,10 +12,12 @@ const empty = { job: null, view: null, generator: null, printer: "", profile: ""
 
 export type JobPageData = Awaited<ReturnType<typeof page>>;
 
-export const load: PageLoad = async ({ params, fetch, parent }) =>
-  signedIn((await parent()).auth)
-    ? { page: page(params.id, fetch) }
-    : { page: Promise.resolve(empty) };
+export const load: PageLoad = async ({ params, fetch, parent }) => {
+  const view = import("./JobPage.svelte").then((m) => m.default);
+  return signedIn((await parent()).auth)
+    ? { page: page(params.id, fetch), view }
+    : { page: Promise.resolve(empty), view };
+};
 
 async function page(id: string, fetch: typeof globalThis.fetch) {
   const [job, generators, printers, profiles] = await Promise.all([
