@@ -26,9 +26,14 @@ export async function afterClosing(
   cleanup: () => unknown,
   withinMs = CLOSE_APP_MS,
 ): Promise<void> {
+  const failures: unknown[] = [];
+  if (app) await closeWithin(app, withinMs).catch((error: unknown) => failures.push(error));
   try {
-    if (app) await closeWithin(app, withinMs);
-  } finally {
     await cleanup();
+  } catch (error) {
+    failures.push(error);
   }
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1)
+    throw new AggregateError(failures, "the teardown's close and its cleanup both failed");
 }

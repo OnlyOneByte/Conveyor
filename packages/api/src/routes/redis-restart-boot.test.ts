@@ -89,14 +89,21 @@ describe.skipIf(!url)("the api on the Redis queue across Redis restarts", () => 
   let redis: RestartingRedis;
   let api: BootedApi;
   let admin: Redis;
+  const isolated = (port = target.port) => {
+    const at = new URL(target);
+    if (port !== target.port) at.hostname = "127.0.0.1";
+    at.port = port;
+    at.pathname = `/${ISOLATED_DB}`;
+    return at.toString();
+  };
 
   beforeAll(async () => {
     redis = await restartingRedis(target);
-    admin = new Redis(`redis://${target.host}/${ISOLATED_DB}`);
+    admin = new Redis(isolated());
     await admin.flushdb();
     api = await bootApi(dir, {
       CONVEYOR_AUTH: "disabled",
-      REDIS_URL: `redis://127.0.0.1:${redis.port}/${ISOLATED_DB}`,
+      REDIS_URL: isolated(String(redis.port)),
     });
   });
 

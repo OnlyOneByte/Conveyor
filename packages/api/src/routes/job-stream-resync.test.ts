@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { type JobState, jobChannel, jobSnapshotKey } from "@conveyor/shared";
 import websocket from "@fastify/websocket";
@@ -8,7 +9,7 @@ import { FakeSubscriber } from "../../test/helpers/fake-subscriber.ts";
 import { createStatusHub, type StatusHub } from "../status-hub.js";
 import { type JobStreamDeps, registerJobStream } from "./job-stream.js";
 
-const jobId = "0b3f6c1e-6a4d-4c3e-9f1a-2d5e7b8c9a42";
+const jobId = randomUUID();
 const frame = (state: JobState, seq: number) => JSON.stringify({ seq, jobId, state, at: seq });
 let app: FastifyInstance | undefined;
 const logs: string[] = [];
@@ -71,12 +72,19 @@ describe("a job stream after the status subscriber reconnects", () => {
   });
 
   test("sends nothing when the snapshot is no newer than what it already sent", async () => {
-    const { hub, reconnect } = fakeHub();
-    const socket = await stream(hub, { snapshot: async () => frame("printing", 1) });
+    const { hub, reconnect, publish } = fakeHub();
+    let reads = 0;
+    const snapshot = async () => {
+      reads++;
+      return frame("printing", 1);
+    };
+    const socket = await stream(hub, { snapshot });
     await until("the first frame", () => socket.states.length === 1);
     reconnect();
-    await Bun.sleep(100);
-    expect([socket.states, socket.closed()]).toEqual([["printing"], 0]);
+    await until("the resync read", () => reads === 2);
+    publish(frame("slicing", 2));
+    await until("the next live frame", () => socket.states.length >= 2);
+    expect([socket.states, socket.closed()]).toEqual([["printing", "slicing"], 0]);
   });
 
   test("a failed resync read is logged and closes the stream with 1011, so the page recovers", async () => {
@@ -180,7 +188,10 @@ test.skipIf(!url)(
     const proxy = cuttableProxy(target);
     await new Promise<void>((resolve) => proxy.server.listen(0, "127.0.0.1", resolve));
     const direct = new Redis(target.toString());
-    const subscriber = new Redis(`redis://127.0.0.1:${proxy.port()}`, { enableReadyCheck: false });
+    const viaProxy = new URL(target);
+    viaProxy.hostname = "127.0.0.1";
+    viaProxy.port = String(proxy.port());
+    const subscriber = new Redis(viaProxy.toString(), { enableReadyCheck: false });
     try {
       await direct.set(jobSnapshotKey(jobId), frame("printing", 1));
       const hub = createStatusHub(
