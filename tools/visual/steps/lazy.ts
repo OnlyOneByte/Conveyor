@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { closure, parseManifest, routeNodes } from "../../../scripts/checks/bundle/measure.ts";
+import { settleRoute } from "../errors.ts";
 import { type StepRunner, wrongKind } from "../step.ts";
 import { hold } from "./stall.ts";
 
@@ -54,10 +55,8 @@ export const step: StepRunner = {
     const held = hold(page, step.lazy);
     for (const file of lazyChunks(root, step.lazy, step.from, step.spare))
       await page.route(`**/${file}`, async (route) => {
-        if (step.fail || (await held())) return route.abort("internetdisconnected");
-        return route.continue().catch((err: unknown) => {
-          if (!page.isClosed()) throw err;
-        });
+        if (step.fail || (await held())) return settleRoute(route.abort("internetdisconnected"));
+        return settleRoute(route.continue());
       });
     await page.reload({ waitUntil: "load" });
   },
