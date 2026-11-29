@@ -23,11 +23,26 @@ export function postedLength(markdown: string): number {
   return markdown.replaceAll(ASSETS_PLACEHOLDER, "x".repeat(SHA_LENGTH)).length;
 }
 
+const hex = (c: string) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`;
+
+export const fileUrl = (base: string, file: string) =>
+  `${base}/${encodeURIComponent(file).replace(/[()!'*]/g, hex)}`;
+
 function cell(present: boolean, url: string, width: number): string {
   if (!present) return "_none_";
   const shown = width >= 1000 ? 420 : 200;
-  return `<a href="${url}"><img src="${url}" width="${shown}"></a>`;
+  const href = escapeHtml(url);
+  return `<a href="${href}"><img src="${href}" width="${shown}"></a>`;
 }
+
+const size = (p: Pair) =>
+  p.diff ? [p.diff.changed, p.diff.touched, p.diff.maxChannel] : [2, 2, 256];
+
+export const biggestFirst = (pairs: Pair[]): Pair[] =>
+  pairs.toSorted((a, b) => {
+    const [x, y] = [size(a), size(b)];
+    return (y[0] ?? 0) - (x[0] ?? 0) || (y[1] ?? 0) - (x[1] ?? 0) || (y[2] ?? 0) - (x[2] ?? 0);
+  });
 
 function percent(share: number): string {
   if (share > 0 && share < 0.0001) return "<0.01%";
@@ -57,7 +72,7 @@ const label = (p: Pair) =>
 function table(pairs: Pair[], beforeUrl: string, afterUrl: string): string {
   const rows = pairs.map(
     (p) =>
-      `| **${escapeHtml(p.scene)}** · ${p.width}px${p.kind === "gif" ? " · gif" : ""} | ${cell(p.before, `${beforeUrl}/${p.file}`, p.width)} | ${cell(p.after, `${afterUrl}/${p.file}`, p.width)} | ${deltas(p)} |`,
+      `| **${escapeHtml(p.scene)}** · ${p.width}px${p.kind === "gif" ? " · gif" : ""} | ${cell(p.before, fileUrl(beforeUrl, p.file), p.width)} | ${cell(p.after, fileUrl(afterUrl, p.file), p.width)} | ${deltas(p)} |`,
   );
   return [
     `| Scene | Before | After | Δ pixels (> ${CHANNEL_NOISE}/255) | Any Δ | Largest Δ |`,
@@ -67,7 +82,9 @@ function table(pairs: Pair[], beforeUrl: string, afterUrl: string): string {
 }
 
 function linked(pairs: Pair[], beforeUrl: string, afterUrl: string): string {
-  return pairs.map((p) => `[${label(p)}](${p.after ? afterUrl : beforeUrl}/${p.file})`).join(", ");
+  return pairs
+    .map((p) => `[${label(p)}](${fileUrl(p.after ? afterUrl : beforeUrl, p.file)})`)
+    .join(", ");
 }
 
 export interface Report {
@@ -112,7 +129,7 @@ function unchangedPart(same: Pair[], shape: Shape, browseUrl?: string): string {
 
 function compose(report: Report, shape: Shape): string {
   const { pairs, notes = [], title, footer } = report;
-  const changed = pairs.filter(isChanged);
+  const changed = biggestFirst(pairs.filter(isChanged));
   const same = pairs.filter((p) => !isChanged(p));
   const subtle = changed.filter(isSubtle);
   const parts = [MARKER, `### ${title ?? "Visual changes"}`];

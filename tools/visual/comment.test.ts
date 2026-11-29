@@ -5,6 +5,7 @@ import {
   COMMENT_LIMIT,
   CommentTooLongError,
   escapeHtml,
+  fileUrl,
   postedLength,
   type Report,
 } from "./comment.ts";
@@ -127,5 +128,35 @@ describe("the visual comment fits in one GitHub comment", () => {
     expect(md).toContain("&lt;img src=x onerror=&quot;a&#124;b&quot;&gt;&amp;");
     expect(md).toContain("> - after · &lt;script&gt;alert(1)&lt;/script&gt;: **failed**");
     expect(escapeHtml("a & b")).toBe("a &amp; b");
+  });
+
+  test("image slots go to the biggest changes first", () => {
+    const pairs = scenes(300, () => true).map((p, i) => ({
+      ...p,
+      diff: { changed: (i % 100) / 1000, touched: 0.5, maxChannel: 200 },
+    }));
+    const md = buildMarkdown(report(pairs));
+    const rows = md.split("\n").filter((line) => line.startsWith("| **"));
+    const shown = rows.map((row) => Number(row.match(/\*\*scene-(\d+)\*\*/)?.[1]));
+    const share = (i: number) => (i % 100) / 1000;
+    const smallestShown = Math.min(...shown.map(share));
+    const unshown = pairs.map((_, i) => i).filter((i) => !shown.includes(i));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(unshown.length).toBeGreaterThan(0);
+    expect(Math.max(...unshown.map(share))).toBeLessThanOrEqual(smallestShown);
+  });
+
+  test("image URLs are encoded and escaped, so an odd file name can't break the markup", () => {
+    const odd = { ...scene(0, true), file: 'a "b" (c) <d>&e-1440.png' };
+    const md = buildMarkdown(report([odd]));
+    expect(fileUrl("https://x", odd.file)).toBe(
+      "https://x/a%20%22b%22%20%28c%29%20%3Cd%3E%26e-1440.png",
+    );
+    expect(md).toContain(`<img src="${raw}/after/a%20%22b%22%20%28c%29%20%3Cd%3E%26e-1440.png"`);
+    expect(md).not.toContain('a "b"');
+    const linked = buildMarkdown(report([odd, ...scenes(300, () => true)]));
+    expect(linked).not.toMatch(/\]\([^)]* /);
+    const query = buildMarkdown(report([scene(0, true)], { afterUrl: 'https://x/a?b=1&c="2"' }));
+    expect(query).toContain('<img src="https://x/a?b=1&amp;c=&quot;2&quot;/scene-0-1440.png"');
   });
 });

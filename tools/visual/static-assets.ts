@@ -1,5 +1,5 @@
 import { isHashedAsset, needsServiceWorker } from "./css-net.ts";
-import { messageOf } from "./errors.ts";
+import { messageOf, routeGone, settleRoute } from "./errors.ts";
 import type { Scene } from "./scene.ts";
 
 export interface AssetRoute<R> {
@@ -15,23 +15,25 @@ export interface RoutesAssets<R> {
 
 export type AssetFailed = (url: string, error: string) => void;
 
-async function fetchTwice<R>(route: AssetRoute<R>): Promise<{ response: R } | { error: string }> {
-  try {
-    return { response: await route.fetch() };
-  } catch {
+type Fetched<R> = { response: R } | { error: string } | { gone: true };
+
+async function fetchTwice<R>(route: AssetRoute<R>): Promise<Fetched<R>> {
+  for (let attempt = 1; ; attempt++) {
     try {
       return { response: await route.fetch() };
     } catch (err) {
-      return { error: messageOf(err) };
+      if (routeGone(err)) return { gone: true };
+      if (attempt === 2) return { error: messageOf(err) };
     }
   }
 }
 
 export async function serveAsset<R>(route: AssetRoute<R>, failed: AssetFailed): Promise<void> {
   const fetched = await fetchTwice(route);
-  if ("response" in fetched) return route.fulfill({ response: fetched.response });
+  if ("gone" in fetched) return;
+  if ("response" in fetched) return settleRoute(route.fulfill({ response: fetched.response }));
   failed(route.request().url(), fetched.error);
-  return route.abort("failed");
+  return settleRoute(route.abort("failed"));
 }
 
 export async function routeHashedAssets<R>(
