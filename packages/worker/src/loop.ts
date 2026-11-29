@@ -1,5 +1,4 @@
 import { type Database, SQLiteError } from "bun:sqlite";
-import { mkdir, rm } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   type ClaimedJob,
@@ -15,7 +14,7 @@ import {
   releaseLease,
   renewLease,
 } from "@conveyor/shared/queue";
-import { jobFolder, refusedJobId } from "./job-folder.js";
+import { jobFolder, prepareFolder, refusedJobId } from "./job-folder.js";
 import { resumeJob, runJob } from "./pipeline.js";
 import { queueDeps } from "./queue-deps.js";
 import { LeaseLostError, type PipelineDeps, type QueueHooks } from "./run.js";
@@ -142,18 +141,17 @@ export function startQueueWorker(o: QueueWorkerOptions): QueueWorker {
       if (tick % renewEvery === 0) void renew(job);
     }, tickMs);
     const workDir = jobFolder(o.dataDir, jobId);
+    const failAtSetup = async (reason: string) => {
+      await q.deps.publish(jobId, "failed", {
+        stage: "generator",
+        error: { stage: "generator", reason },
+      });
+      o.base.log(`job ${jobId}: ${reason}`);
+    };
     try {
-      if (!workDir) {
-        const reason = refusedJobId(jobId);
-        await q.deps.publish(jobId, "failed", {
-          stage: "generator",
-          error: { stage: "generator", reason },
-        });
-        o.base.log(`job ${jobId}: ${reason}`);
-        return;
-      }
-      if (!claimed.resumed) await rm(workDir, { recursive: true, force: true });
-      await mkdir(workDir, { recursive: true });
+      if (!workDir) return await failAtSetup(refusedJobId(jobId));
+      const setUp = await prepareFolder(workDir, claimed.resumed);
+      if (setUp) return await failAtSetup(setUp);
       const log = o.base.logFor?.(jobId) ?? o.base.log;
       const deps: PipelineDeps = { ...o.base, ...q.deps, log };
       if (deps.queue) deps.queue = track(job, deps.queue);
