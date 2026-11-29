@@ -118,6 +118,7 @@ export function startRedisWorker(
   env: Record<string, string | undefined>,
   deps: RedisWorkerDeps = defaultDeps,
 ): RedisWorker {
+  const concurrency = workerConcurrency(env);
   const url = env.REDIS_URL ?? "redis://redis:6379";
   const dataDir = env.DATA_DIR ?? "/data";
   const db = () => openDb(env.DB_PATH);
@@ -211,7 +212,7 @@ export function startRedisWorker(
     new Worker<unknown>(deps.queue, handle, {
       ...WORKER_OPTIONS,
       connection,
-      concurrency: workerConcurrency(env),
+      concurrency,
     }),
     "worker",
   );
