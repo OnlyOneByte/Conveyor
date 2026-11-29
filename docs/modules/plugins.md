@@ -183,7 +183,8 @@ dropped. Two guards apply to every upload:
   first extrusion.
 - Cancel: `status(handle, signal, printer)` passes the signal to every poll and to the sleep between polls.
   Each poll gives up after `MOONRAKER_STATUS_TIMEOUT_MS` (default 30000), so a hung request can't hold the job.
-  A failed poll (a timeout, a refused connection or an error reply) is retried after the usual wait; once
+  A failed poll (a timeout, a refused connection, an error reply, or a 2xx reply whose body is unreadable,
+  stalls past the timeout or doesn't match the query's shape) is retried after the usual wait; once
   `MOONRAKER_STATUS_FAILURES` (default 5) fail in a row, the stage fails with `moonraker status query failed:
   <last error> (<n> in a row)`. A good poll resets the count. Both settings must be whole numbers above 0.
 - Once, just before uploading, both transports ask the printer whether it is free (`ready.ts`), and refuse the
@@ -356,7 +357,10 @@ under-specified and resin and FDM firmware differ, so confirm it first:
 1. Upload: the plugin sends `POST http://<ip>:3030/uploadFile/upload` (`ELEGOO_WS_PORT`, multipart field
    `File`). Send a file with ElegooLink or the printer's web UI while capturing the traffic (Wireshark or
    browser devtools), note the URL, method, field name and whether it chunks, and adjust `uploadGcode()` in
-   `src/index.ts` to match.
+   `src/upload.ts` to match. A 2xx reply is read as JSON: `success: false`, or a `code` other than
+   `000000` (or 0), refuses the upload with `PrintNotStartedError` "elegoo upload refused by the printer
+   (code <code>): <messages>", so no `START_PRINT` is sent. A reply that isn't JSON, or has neither field,
+   is taken as success, since the route isn't verified on every firmware.
 2. Start: check whether `START_PRINT` (`Cmd 128`) takes `{ Filename, StartLayer }`, as sent today, or a path
    or token the upload returns.
 3. Mainboard id: read the printer's `MainboardID` from its screen or ElegooLink. If it differs from the
