@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { hasWebGL, memoiseImport, NO_WEBGL } from "./viewport-canvas.js";
+import { hasWebGL, memoiseImport, NO_RENDERER, NO_WEBGL } from "./viewport-canvas.js";
 
 const canvasWith = (contexts: Record<string, unknown>) => {
   const asked: string[] = [];
@@ -45,6 +45,7 @@ describe("hasWebGL", () => {
 
   test("the placeholder says why the preview is missing", () => {
     expect(NO_WEBGL).toBe("The 3D preview needs WebGL, which this browser has turned off.");
+    expect(NO_RENDERER).toBe("The 3D preview couldn't start in this browser.");
   });
 });
 
