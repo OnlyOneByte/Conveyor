@@ -37,7 +37,7 @@ export async function unblockEditor(page: Page, root: string, delayMs = 0): Prom
     if (delayMs)
       await page.route(`**/${chunk}`, async (route) => {
         await Bun.sleep(delayMs);
-        await settleRoute(route.continue());
+        await settleRoute(route.continue(), page);
       });
   }
 }

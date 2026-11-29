@@ -3,14 +3,26 @@ export function messageOf(err: unknown): string {
   return text.split("\n")[0];
 }
 
-const GONE = /Route is already handled|has been disposed|has been closed|Target closed/i;
+const HANDLED = /^(?:[\w.]+: )?Route is already handled!$/;
 
-export const routeGone = (error: unknown) => error instanceof Error && GONE.test(error.message);
+const CLOSED =
+  /^(?:[\w.]+: )?(?:Target page, context or browser has been closed|Page has been closed\.|Target closed|(?:Fetch r|R)esponse has been disposed)$/;
 
-export const settleRoute = (settling: Promise<unknown>): Promise<void> =>
+export interface MaybeClosed {
+  isClosed(): boolean;
+}
+
+export function routeGone(error: unknown, page?: MaybeClosed): boolean {
+  if (!(error instanceof Error)) return false;
+  const message = error.message.split("\n")[0] ?? "";
+  if (HANDLED.test(message)) return true;
+  return CLOSED.test(message) && (page === undefined || page.isClosed());
+}
+
+export const settleRoute = (settling: Promise<unknown>, page?: MaybeClosed): Promise<void> =>
   settling.then(
     () => undefined,
     (error: unknown) => {
-      if (!routeGone(error)) throw error;
+      if (!routeGone(error, page)) throw error;
     },
   );

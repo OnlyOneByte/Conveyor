@@ -26,7 +26,7 @@ export const step: StepRunner = {
       if (unless && route.request().postData()?.includes(unless)) return route.fallback();
       left -= 1;
       if (delayMs) await Bun.sleep(delayMs);
-      return settleRoute(route.fulfill({ status, json }));
+      return settleRoute(route.fulfill({ status, json }), page);
     });
   },
 };
