@@ -52,7 +52,7 @@ async function until(what: string, ready: () => boolean, ms = 5000): Promise<voi
   }
 }
 
-async function startUpload(base: string, sent: Uint8Array): Promise<Socket> {
+async function startUpload(base: string, sent: Uint8Array, head = HEAD): Promise<Socket> {
   const { hostname, port } = new URL(base);
   const socket = connect(Number(port), hostname);
   socket.on("error", () => undefined);
@@ -60,7 +60,7 @@ async function startUpload(base: string, sent: Uint8Array): Promise<Socket> {
   socket.write(
     `POST /uploads HTTP/1.1\r\nHost: ${hostname}:${port}\r\nContent-Type: multipart/form-data; boundary=B\r\nContent-Length: 100000\r\n\r\n`,
   );
-  socket.write(Buffer.concat([HEAD, sent]));
+  socket.write(Buffer.concat([head, sent]));
   return socket;
 }
 
@@ -102,5 +102,18 @@ describe("an upload whose client drops the connection", () => {
     expect(wrong.status).toBe(415);
     await until("every handler to settle", () => routes.pending() === 0);
     expect(logs.filter((line) => line.includes("aborted by the client"))).toEqual([]);
+  });
+
+  test("a stalled upload of a non-.stl file is refused with 415 and its connection closed", async () => {
+    const { base, routes } = await serve();
+    const head = Buffer.from(HEAD.toString().replace('filename="x.stl"', 'filename="x.txt"'));
+    const socket = await startUpload(base, stl(30).subarray(0, 1500), head);
+    let reply = "";
+    let closed = false;
+    socket.on("data", (chunk: Buffer) => (reply += chunk.toString()));
+    socket.on("close", () => (closed = true));
+    await until("the server to close the connection", () => closed);
+    expect(reply.startsWith("HTTP/1.1 415")).toBe(true);
+    await until("every handler to settle", () => routes.pending() === 0);
   });
 });

@@ -86,13 +86,16 @@ export async function folderBudget(
     async start(part) {
       if (now() - scannedAt >= rescanMs) await rescan();
       const name = basename(part);
+      const final = name.replace(/\.part$/, "");
       parts.add(name);
+      parts.add(final);
       let held = 0;
-      const release = () => {
+      const drop = () => {
         inFlight -= held;
         held = 0;
         parts.delete(name);
       };
+      const forget = () => parts.delete(final);
       return {
         full: () => stored + inFlight >= cap,
         take(bytes) {
@@ -101,11 +104,16 @@ export async function folderBudget(
           held += bytes;
         },
         commit(bytes) {
-          release();
+          drop();
           stored += bytes;
-          if (scanning) committedDuringScan += bytes;
+          if (!scanning) return void forget();
+          committedDuringScan += bytes;
+          scanning.then(forget, forget);
         },
-        release,
+        release() {
+          drop();
+          forget();
+        },
       };
     },
   };

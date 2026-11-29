@@ -54,7 +54,8 @@ function fakeHub() {
     () => {},
   );
   const reconnect = () => subscribers[0]?.emitReady();
-  return { hub, reconnect };
+  const publish = (payload: string) => subscribers[0]?.emit(jobChannel(jobId), payload);
+  return { hub, reconnect, publish };
 }
 
 describe("a job stream after the status subscriber reconnects", () => {
@@ -78,7 +79,7 @@ describe("a job stream after the status subscriber reconnects", () => {
     expect([socket.states, socket.closed()]).toEqual([["printing"], 0]);
   });
 
-  test("a failed resync read is logged and leaves the stream open", async () => {
+  test("a failed resync read is logged and closes the stream with 1011, so the page recovers", async () => {
     const { hub, reconnect } = fakeHub();
     let reads = 0;
     const snapshot = async () => {
@@ -89,10 +90,54 @@ describe("a job stream after the status subscriber reconnects", () => {
     const socket = await stream(hub, { snapshot });
     await until("the first frame", () => socket.states.length === 1);
     reconnect();
-    await until("the resync failure to be logged", () =>
-      logs.some((line) => line.includes("job stream resync after a reconnect failed")),
+    await until("the stream to close", () => socket.closed() !== 0);
+    expect(logs.some((line) => line.includes("job stream resync after a reconnect failed"))).toBe(
+      true,
     );
-    expect([socket.states, socket.closed()]).toEqual([["printing"], 0]);
+    expect([socket.states, socket.closed()]).toEqual([["printing"], 1011]);
+  });
+
+  test("a resync read that takes too long closes the stream with 1011", async () => {
+    const { hub, reconnect } = fakeHub();
+    let reads = 0;
+    const snapshot = async () => {
+      reads++;
+      return reads > 1 ? new Promise<string>(() => {}) : frame("printing", 1);
+    };
+    const socket = await stream(hub, { snapshot, limits: { buffered: 8, readMs: 50 } });
+    await until("the first frame", () => socket.states.length === 1);
+    reconnect();
+    await until("the stream to close", () => socket.closed() !== 0);
+    expect([socket.states, socket.closed()]).toEqual([["printing"], 1011]);
+  });
+});
+
+describe("live frames on a job stream", () => {
+  test("a frame no newer than the last one sent is dropped, so the page never steps back", async () => {
+    const { hub, reconnect, publish } = fakeHub();
+    let snapshot = frame("generating", 1);
+    const socket = await stream(hub, { snapshot: async () => snapshot });
+    await until("the first frame", () => socket.states.length === 1);
+    snapshot = frame("slicing", 3);
+    reconnect();
+    await until("the resynced snapshot", () => socket.states.length === 2);
+    publish(frame("slicing", 3));
+    publish(frame("generating", 2));
+    publish(frame("printing", 4));
+    await until("the newer live frame", () => socket.states.length === 3);
+    publish(frame("done", 5));
+    await until("the stream to close", () => socket.closed() !== 0);
+    expect(socket.states).toEqual(["generating", "slicing", "printing", "done"]);
+  });
+
+  test("a frame from an older worker without a seq is still forwarded", async () => {
+    const { hub, publish } = fakeHub();
+    const socket = await stream(hub, { snapshot: async () => frame("generating", 7) });
+    await until("the first frame", () => socket.states.length === 1);
+    publish(JSON.stringify({ jobId, state: "slicing", at: 9 }));
+    publish(JSON.stringify({ jobId, state: "done", at: 10 }));
+    await until("the stream to close", () => socket.closed() !== 0);
+    expect([socket.states, socket.closed()]).toEqual([["generating", "slicing", "done"], 1000]);
   });
 });
 

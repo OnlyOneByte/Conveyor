@@ -174,7 +174,9 @@ export async function registerUploadRoutes(
     timer.onExpire((error) => stream.destroy(error));
     const name = file.filename ?? "model.stl";
     if (!name.toLowerCase().endsWith(".stl")) {
-      reply.code(415).send({ error: "only .stl uploads are supported in v1" });
+      closeAfterReply(req, reply)
+        .code(415)
+        .send({ error: "only .stl uploads are supported in v1" });
       return;
     }
     await mkdir(settings.dir, { recursive: true });
