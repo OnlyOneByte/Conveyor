@@ -66,4 +66,45 @@ describe("createStatusHub", () => {
     subscribers[0]?.error(new Error("connection reset"));
     expect(errors.map((e) => e.message)).toEqual(["connection reset"]);
   });
+
+  test("asks every viewer still watching to resync each time the subscriber is ready", async () => {
+    const { statusHub, subscribers } = hub();
+    const asked: string[] = [];
+    await statusHub.watch(
+      "a",
+      () => {},
+      () => asked.push("a1"),
+    );
+    const leave = await statusHub.watch(
+      "a",
+      () => {},
+      () => asked.push("a2"),
+    );
+    await statusHub.watch(
+      "b",
+      () => {},
+      () => asked.push("b"),
+    );
+    await statusHub.watch("c", () => {});
+    leave();
+    subscribers[0]?.emitReady();
+    expect(asked).toEqual(["a1", "b"]);
+    subscribers[0]?.emitReady();
+    expect(asked).toEqual(["a1", "b", "a1", "b"]);
+  });
+
+  test("a subscriber the hub already dropped doesn't ask anyone to resync", async () => {
+    const { statusHub, subscribers } = hub();
+    const leave = await statusHub.watch("a", () => {});
+    subscribers[0]?.emitReady();
+    leave();
+    const asked: string[] = [];
+    await statusHub.watch(
+      "a",
+      () => {},
+      () => asked.push("new"),
+    );
+    subscribers[0]?.emitReady();
+    expect([subscribers.length, asked]).toEqual([2, []]);
+  });
 });

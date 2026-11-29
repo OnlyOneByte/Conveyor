@@ -87,7 +87,10 @@ lookup, since `meta` or `<id>:cancel` would otherwise match BullMQ's or the canc
 snapshot yet but still in BullMQ waits for its first event instead of closing as unknown. The subscriber is
 created with `enableReadyCheck: false`: with the check on, two viewers arriving together on a fresh
 subscriber made ioredis send its ready check after the first `SUBSCRIBE`, which failed one of them with
-`1011`.
+`1011`. Redis doesn't replay messages a subscriber missed while it was disconnected, so each time the
+subscriber is ready again after a reconnect, every live socket re-reads its job's snapshot (within the same
+5 s) and sends it if its `seq` is above the last one sent. A job that finished during the gap still sends its
+terminal state and closes with `1000`. A failed re-read is logged, and the socket stays open.
 
 ## Estimates on `GET /jobs/active` (`estimates.ts`)
 
