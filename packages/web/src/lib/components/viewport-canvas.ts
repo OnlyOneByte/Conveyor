@@ -35,12 +35,20 @@ const problemOf = (make: () => Probe): string | null => {
   return has(make, "webgl") ? OLD_WEBGL : NO_WEBGL;
 };
 
-let browser: { problem: string | null } | undefined;
+export function keptCheck(make: () => Probe): () => string | null {
+  let drew = false;
+  return () => {
+    if (drew) return null;
+    const problem = problemOf(make);
+    drew = problem === null;
+    return problem;
+  };
+}
+
+const browserCheck = keptCheck(() => document.createElement("canvas"));
 
 export function webglProblem(make?: () => Probe): string | null {
-  if (make) return problemOf(make);
-  browser ??= { problem: problemOf(() => document.createElement("canvas")) };
-  return browser.problem;
+  return make ? problemOf(make) : browserCheck();
 }
 
 export const loadViewportCanvas = memoiseImport<{ default: typeof ViewportCanvas }>(

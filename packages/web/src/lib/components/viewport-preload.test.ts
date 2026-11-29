@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { NO_WEBGL, OLD_WEBGL, preloadViewportCanvas, webglProblem } from "./viewport-canvas.js";
+import { describe, expect, test } from "bun:test";
+import { keptCheck, NO_WEBGL, OLD_WEBGL, preloadViewportCanvas } from "./viewport-canvas.js";
 
 const counting = () => {
   const loads = { count: 0 };
@@ -7,6 +7,15 @@ const counting = () => {
     loads.count++;
   };
   return { loads, load };
+};
+
+const browser = (answers: (string | null)[]) => {
+  const seen = { canvases: 0 };
+  const make = () => {
+    const granted = answers[seen.canvases++] ?? null;
+    return { getContext: (kind: string) => (kind === granted ? {} : null) };
+  };
+  return { seen, make };
 };
 
 describe("preloadViewportCanvas", () => {
@@ -25,20 +34,17 @@ describe("preloadViewportCanvas", () => {
   });
 });
 
-describe("webglProblem on the page", () => {
-  const real = Reflect.get(globalThis, "document");
-  afterEach(() => Reflect.set(globalThis, "document", real));
+describe("keptCheck", () => {
+  test("keeps a passed check, so Make's preload and the preview probe the browser once", () => {
+    const { seen, make } = browser(["webgl2"]);
+    const check = keptCheck(make);
+    expect([check(), check(), seen.canvases]).toEqual([null, null, 1]);
+  });
 
-  test("probes the browser once, so Make's preload and the preview agree", () => {
-    let canvases = 0;
-    Reflect.set(globalThis, "document", {
-      createElement: () => {
-        canvases++;
-        return { getContext: (kind: string) => (kind === "webgl2" ? {} : null) };
-      },
-    });
-    const first = webglProblem();
-    expect(webglProblem()).toBe(first);
-    expect(canvases).toBeLessThanOrEqual(1);
+  test("checks again after a refusal, so WebGL that comes back later still draws", () => {
+    const { make } = browser([null, null, "webgl2"]);
+    const check = keptCheck(make);
+    expect(check()).toBe(NO_WEBGL);
+    expect(check()).toBeNull();
   });
 });
