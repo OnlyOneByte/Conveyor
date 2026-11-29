@@ -30,7 +30,7 @@
         copied = true;
         announce("Job ID copied");
       },
-      () => announce("Couldn't copy. Open Details to select the ID instead."),
+      () => announce("Couldn't copy. Open Technical details to select the ID instead."),
     );
     setTimeout(() => (copied = false), 1500);
   }
@@ -42,7 +42,7 @@
     <section class="note">
       <h2>Note</h2>
       <p>{note.plain.join(" ")}</p>
-      <ErrorDetails detail={note.raw} />
+      <ErrorDetails detail={note.raw} label="Note details" />
     </section>
   {/if}
   {#if rows.length}
@@ -93,7 +93,7 @@
     </section>
   {/if}
   <details>
-    <summary>Details</summary>
+    <summary>Technical details</summary>
     <pre>Job ID: {job.id}{job.error ? `\n${job.error.stage}: ${job.error.reason}` : ""}</pre>
   </details>
   <div class="idrow">

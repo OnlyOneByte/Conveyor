@@ -80,6 +80,7 @@
   .fields.cbgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s1-5) var(--s3); }
   .cb { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-chip); cursor: pointer; min-height: 32px; }
   .cb input { margin: 0; }
+  @media (pointer: coarse) { .cb { min-height: var(--tap); } }
   .stack1 { display: flex; flex-direction: column; gap: var(--s1); width: 100%; }
   .stack1 label { font-size: var(--fs-chip); color: var(--muted); }
   .slider { display: flex; align-items: center; gap: var(--s2-5); }

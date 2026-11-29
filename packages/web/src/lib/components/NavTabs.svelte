@@ -6,26 +6,17 @@
       href: "/",
       label: "Make",
       icon: "M12 3 4 7.5v9L12 21l8-4.5v-9L12 3ZM4 7.5l8 4.5 8-4.5M12 12v9",
-      on: (p: string) => p === "/",
     },
-    {
-      href: "/jobs",
-      label: "Jobs",
-      icon: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
-      on: (p: string) => p.startsWith("/jobs"),
-    },
-    {
-      href: "/printers",
-      label: "Printers",
-      icon: "M5 3h14v4H5zM3 7h18v10H3zM8 17v4h8v-4",
-      on: (p: string) => p.startsWith("/printers") || p.startsWith("/settings"),
-    },
+    { href: "/jobs", label: "Jobs", icon: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" },
+    { href: "/printers", label: "Printers", icon: "M5 3h14v4H5zM3 7h18v10H3zM8 17v4h8v-4" },
+    { href: "/settings", label: "Settings", icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" },
   ];
+  const on = (href: string, path: string) => (href === "/" ? path === "/" : path.startsWith(href));
 </script>
 
 <nav class="tabs" aria-label="Main">
   {#each TABS as tab (tab.href)}
-    <a href={tab.href} aria-current={tab.on(page.url.pathname) ? "page" : undefined}>
+    <a href={tab.href} aria-current={on(tab.href, page.url.pathname) ? "page" : undefined}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tab.icon} /></svg>{tab.label}
     </a>
   {/each}
@@ -39,7 +30,7 @@
   .tabs a[aria-current="page"]::after { content: ""; position: absolute; inset: auto var(--s3) 3px; height: 3px; border-radius: var(--r-pill); background: var(--live); }
   svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
   @media (max-width: 759px) {
-    .tabs { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--tabbar); display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: var(--s2) var(--s2-5) calc(var(--s2) + env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; border-color: var(--line-2); background: var(--paper); }
+    .tabs { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--tabbar); display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding: var(--s2) var(--s2-5) calc(var(--s2) + env(safe-area-inset-bottom)); border-radius: 0; border-width: 1px 0 0; border-color: var(--line-2); background: var(--paper); }
     .tabs a { flex-direction: column; justify-content: center; gap: var(--s1); min-height: 56px; padding: 0; border-radius: var(--r-card); font-size: var(--fs-mono); }
     .tabs a[aria-current="page"] { background: var(--sunk); box-shadow: none; }
     .tabs a[aria-current="page"]::after { inset: 0 30% auto; }

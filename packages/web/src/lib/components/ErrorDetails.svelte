@@ -2,11 +2,12 @@
   import { tabIfScrolls } from "#lib/ui/behaviour.js";
 
   export let detail: string | null = null;
+  export let label = "Details";
 </script>
 
 {#if detail}
   <details class="why">
-    <summary>Details</summary>
+    <summary>{label}</summary>
     <pre use:tabIfScrolls>{detail}</pre>
   </details>
 {/if}
