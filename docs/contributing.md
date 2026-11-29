@@ -266,10 +266,10 @@ change in their own PR and need a second, independent review; the list and the g
 
 - **What it finds:** in the non-test sources of `packages/api`, `packages/worker`, `packages/shared` and `plugins/*/*`:
   - `env.NAME`, `env?.NAME`, `env["NAME"]` and `env?.["NAME"]`, on `env` or `process.env`;
-  - destructured reads, with or without a rename or a default (`const { NAME = "1" } = process.env`);
+  - destructured reads from `env`, `process.env` or `Bun.env`, with or without a rename or a default (`const { NAME = "1" } = process.env`);
   - `env[ID]` where the same file sets `ID = "NAME"`;
   - any `X_ENV = "NAME"` constant;
-  - with a setting prefix (`CONVEYOR_`, `ELEGOO_`, `MOONRAKER_`, `PRINTER_`, `UPLOAD_`, `MAX_UPLOAD_`, `WORKER_`): a quoted name, and a `.NAME` property read off any object, so an env passed in under another name still counts.
+  - with a setting prefix (`CONVEYOR_`, `ELEGOO_`, `MOONRAKER_`, `PRINTER_`, `UPLOAD_`, `MAX_UPLOAD_`, `WORKER_`): a quoted name, a `.NAME` property read off any object, and a name in any destructuring pattern (`const { NAME } = source`, `({ NAME }: Env) =>`), so an env passed in under another name still counts.
 - **Who reads it:**
   - A read under `packages/api` belongs to the api, and a read under `packages/worker` or `plugins` to the worker.
   - A name read in `packages/shared` must be listed in the test's `SHARED_READERS`, with the services that use it.
@@ -283,7 +283,8 @@ change in their own PR and need a second, independent review; the list and the g
   - The one exception is `GENERIC_PARSERS`, which allows a single parameter name in each of three files: `envVar` in `heartbeat.ts`, and `name` in Moonraker's `poll.ts` and Elegoo's `settings.ts`. Those parsers' callers pass names the scan counts.
   - Any other unnamed key in those files still fails, and an entry whose key no longer appears there fails too.
 - **What it can't see:**
-  - An unprefixed name read off an env passed in under another name (`source.LOG_LEVEL`), or destructured from one.
+  - An unprefixed name read off an env under another name: `source.LOG_LEVEL`, `const { LOG_LEVEL } = source`, or a typed parameter `({ LOG_LEVEL }: Env)`.
+  - A destructuring pattern that nests another (`{ a: { NAME } }`).
   - An unprefixed name passed straight to a helper, other than through an `X_ENV` constant.
   - A caller of a generic parser that passes a name built at run time.
   - Reads in `packages/web`, `scripts` or `tools`.

@@ -82,7 +82,8 @@ const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 const ENV_DOTTED = /\benv\??\.([A-Z][A-Z0-9_]+)/g;
 const ENV_INDEXED = /\benv\??\.?\[([^\]]*)\]/g;
-const DESTRUCTURED = /\{([^{}]*)\}\s*=\s*(?:process\.)?env\b/g;
+const DESTRUCTURED = /\{([^{}]*)\}\s*=\s*(?:process\.|Bun\.)?env\b/g;
+const PATTERN = /\{([^{}]*)\}\s*(?:=(?![=>])|:|\))/g;
 const QUOTED = /"([A-Z][A-Z0-9]*_[A-Z0-9_]+)"/g;
 const PROPERTY = /(?<=[A-Za-z0-9_$)\]])\.([A-Z][A-Z0-9]*_[A-Z0-9_]+)\b/g;
 const ENV_CONSTANT = /\b[A-Z0-9_]*_ENV\s*=\s*"([A-Z][A-Z0-9_]+)"/g;
@@ -95,12 +96,15 @@ function keyName(text: string, key: string): string | undefined {
   return text.match(new RegExp(`\\b${key}\\s*=\\s*"([A-Z][A-Z0-9_]+)"`))?.[1];
 }
 
-export function namesIn(text: string): { names: string[]; unresolved: string[] } {
-  const destructured = all(text, DESTRUCTURED).flatMap((list) =>
+const parts = (text: string, pattern: RegExp) =>
+  all(text, pattern).flatMap((list) =>
     list.split(",").map((part) => part.split(/[:=]/)[0]?.trim() ?? ""),
   );
+
+export function namesIn(text: string): { names: string[]; unresolved: string[] } {
+  const destructured = parts(text, DESTRUCTURED);
   const keys = all(text, ENV_INDEXED).map((key) => key.trim());
-  const prefixed = [...all(text, QUOTED), ...all(text, PROPERTY)];
+  const prefixed = [...all(text, QUOTED), ...all(text, PROPERTY), ...parts(text, PATTERN)];
   const names = [
     ...all(text, ENV_DOTTED),
     ...destructured.filter((n) => /^[A-Z][A-Z0-9_]+$/.test(n)),
@@ -121,16 +125,23 @@ const sourceFiles = (): [string, Service | "shared"][] =>
       .map((file): [string, Service | "shared"] => [file, owner]),
   );
 
+export function unnamedKeys(file: string, keys: string[]) {
+  const allowed = GENERIC_PARSERS[file]?.key;
+  return {
+    allowedSeen: allowed !== undefined && keys.includes(allowed),
+    unresolved: keys.filter((key) => key !== allowed).map((key) => `${file}: env[${key}]`),
+  };
+}
+
 function scan() {
   const readers = new Map<string, Set<Service | "shared">>();
   const unresolved: string[] = [];
   const allowedSeen = new Set<string>();
   for (const [file, owner] of sourceFiles()) {
     const found = namesIn(read(file));
-    const allowed = GENERIC_PARSERS[file]?.key;
-    if (allowed && found.unresolved.includes(allowed)) allowedSeen.add(file);
-    const named = found.unresolved.filter((key) => key !== allowed);
-    unresolved.push(...named.map((key) => `${file}: env[${key}]`));
+    const result = unnamedKeys(file, found.unresolved);
+    if (result.allowedSeen) allowedSeen.add(file);
+    unresolved.push(...result.unresolved);
     for (const name of found.names) readers.set(name, (readers.get(name) ?? new Set()).add(owner));
   }
   return { readers, unresolved, allowedSeen };
@@ -154,9 +165,9 @@ export const docs = matches(read("docs/self-hosting.md"), /^\| `([A-Z][A-Z0-9_]+
 export const example = matches(read(".env.example"), /^([A-Z][A-Z0-9_]+)=/gm);
 const compose: unknown = Bun.YAML.parse(read("docker-compose.yml"));
 
-function environmentOf(service: string): string[] {
-  if (typeof compose !== "object" || compose === null || !("services" in compose)) return [];
-  const services = compose.services;
+function environmentOf(service: string, file: unknown = compose): string[] {
+  if (typeof file !== "object" || file === null || !("services" in file)) return [];
+  const services = file.services;
   if (typeof services !== "object" || services === null || !(service in services)) return [];
   const entry: unknown = Reflect.get(services, service);
   if (typeof entry !== "object" || entry === null || !("environment" in entry)) return [];
@@ -174,10 +185,10 @@ export const PASSED: Record<Service, Set<string>> = {
 export const settings = [...code].filter((n) => !(n in INTERNAL)).sort();
 export const missing = (names: string[], from: Set<string>) => names.filter((n) => !from.has(n));
 
-export function composeValueProblems(service: string): string[] {
+export function composeValueProblems(service: string, file: unknown = compose): string[] {
   const seen = new Set<string>();
   const problems: string[] = [];
-  for (const line of environmentOf(service)) {
+  for (const line of environmentOf(service, file)) {
     const [name = "", ...rest] = line.split("=");
     const value = rest.join("=");
     if (seen.has(name)) problems.push(`${service}: ${name} is passed twice`);

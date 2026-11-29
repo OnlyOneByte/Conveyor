@@ -20,6 +20,7 @@ import {
   SHARED_READERS,
   servicesOf,
   settings,
+  unnamedKeys,
   unresolved,
 } from "./env-settings.ts";
 
@@ -78,7 +79,40 @@ describe("every setting the api and worker read", () => {
 describe("docker-compose.yml's environment lines", () => {
   test("pass each setting's own value once, never a fixed empty one", () => {
     const services = ["caddy", "api", "worker"];
-    expect(services.flatMap(composeValueProblems)).toEqual([]);
+    expect(services.flatMap((s) => composeValueProblems(s))).toEqual([]);
+  });
+
+  test("a repeated key, an empty value and another variable's value each fail", () => {
+    const ref = (name: string) => `$\{${name}}`;
+    const lines = [
+      `WORKER_CONCURRENCY=${ref("WORKER_CONCURRENCY:-1")}`,
+      `WORKER_CONCURRENCY=${ref("WORKER_CONCURRENCY:-1")}`,
+      "ELEGOO_WS_PORT=",
+      `MOONRAKER_API_KEY=${ref("ELEGOO_WS_PORT")}`,
+      `CONVEYOR_LOG=${ref("CONVEYOR_LOG")}`,
+      "DB_PATH=/data/conveyor.db",
+    ];
+    const file = { services: { worker: { environment: lines } } };
+    expect(composeValueProblems("worker", file)).toEqual([
+      "worker: WORKER_CONCURRENCY is passed twice",
+      "worker: ELEGOO_WS_PORT is passed a fixed empty value",
+      `worker: ELEGOO_WS_PORT= doesn't pass ${ref("ELEGOO_WS_PORT")}`,
+      `worker: MOONRAKER_API_KEY=${ref("ELEGOO_WS_PORT")} doesn't pass ${ref("MOONRAKER_API_KEY")}`,
+    ]);
+  });
+});
+
+describe("the generic-parser exception", () => {
+  test("allows only its own parameter name, and records that it's still used", () => {
+    const file = "packages/worker/src/heartbeat.ts";
+    expect(unnamedKeys(file, ["envVar", "k"])).toEqual({
+      allowedSeen: true,
+      unresolved: [`${file}: env[k]`],
+    });
+    expect(unnamedKeys(file, ["k"]).allowedSeen).toBe(false);
+    expect(unnamedKeys("packages/worker/src/other.ts", ["envVar"]).unresolved).toEqual([
+      "packages/worker/src/other.ts: env[envVar]",
+    ]);
   });
 });
 
@@ -111,6 +145,17 @@ describe("the scan", () => {
       names: ["CONVEYOR_P", "CONVEYOR_Q", "MOONRAKER_R"],
       unresolved: [],
     });
+  });
+
+  test("sees prefixed names destructured from Bun.env, another object or a typed parameter", () => {
+    const text = [
+      "const { CONVEYOR_U, DATA_DIR } = Bun.env; const { MOONRAKER_V: v = 1 } = source;",
+      "function read({ ELEGOO_W, LOG_LEVEL }: Env) {}",
+      "const pick = ({ PRINTER_Y }) => PRINTER_Y;",
+    ].join("\n");
+    expect(namesIn(text).names.sort()).toEqual(
+      ["CONVEYOR_U", "DATA_DIR", "ELEGOO_W", "MOONRAKER_V", "PRINTER_Y"].sort(),
+    );
   });
 
   test("reports every env key it can't name: members, templates, concatenation", () => {
