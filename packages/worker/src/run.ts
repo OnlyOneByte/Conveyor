@@ -142,6 +142,11 @@ function haltOn(signal: AbortSignal): AbortController {
 
 export function createRun(opts: RunJobOptions, deps: PipelineDeps): Run {
   const signal = opts.controller.signal;
+  const progress = (extra: PublishExtra) => {
+    deps.publish(opts.jobId, run.state, { stage: run.stage, ...extra }).catch((err: unknown) => {
+      deps.log(`progress write failed: ${messageOf(err)}`);
+    });
+  };
   const run: Run = {
     opts,
     deps,
@@ -155,11 +160,9 @@ export function createRun(opts: RunJobOptions, deps: PipelineDeps): Run {
       jobId: opts.jobId,
       workDir: opts.workDir,
       signal,
-      report: (progress, message) =>
-        void deps.publish(opts.jobId, run.state, { stage: run.stage, progress, message }),
+      report: (fraction, message) => progress({ progress: fraction, message }),
       reportUpload: (bytesSent, bytesTotal) =>
-        void deps.publish(opts.jobId, run.state, {
-          stage: run.stage,
+        progress({
           progress: bytesTotal === 0 ? 1 : bytesSent / bytesTotal,
           bytesSent,
           bytesTotal,
