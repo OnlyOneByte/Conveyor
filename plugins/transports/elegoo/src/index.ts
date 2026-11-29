@@ -11,18 +11,14 @@ import {
   StageError,
   type TransportPlugin,
 } from "@conveyor/shared";
-import {
-  multipartFileUpload,
-  refuseRedirect,
-  requirePrinterAddress,
-  uploadSignal,
-} from "@conveyor/shared/node";
+import { requirePrinterAddress } from "@conveyor/shared/node";
 import { pruneLocalFiles } from "./prune.js";
 import { elegooStatusOnce, readinessOf } from "./ready.js";
 import { SDCP_CMD } from "./sdcp.js";
 import { statusTimeoutMs, wholeSetting, wsPort } from "./settings.js";
 import { printerEndpoint, SdcpRejectedError, sendCommand } from "./socket.js";
 import { streamStatus } from "./stream.js";
+import { uploadGcode } from "./upload.js";
 
 const STUB = process.env.CONVEYOR_ENGINE_STUB === "1";
 export const START_TIMEOUT_ENV = "ELEGOO_START_TIMEOUT_MS";
@@ -170,36 +166,4 @@ function elegooHandle(target: PrinterTarget, ref: string, priorTask?: string): P
     deviceId: mainboardIdOf(target),
     ...(priorTask === undefined ? {} : { priorTask }),
   };
-}
-
-async function uploadGcode(
-  address: string,
-  path: string,
-  filename: string,
-  ctx: StageCtx,
-): Promise<void> {
-  const upload = multipartFileUpload({ field: "File", path, filename }, (sent, total) =>
-    ctx.reportUpload?.(sent, total),
-  );
-  const url = `http://${printerEndpoint(address)}/uploadFile/upload`;
-  const signal = uploadSignal(ctx.signal);
-  const init: RequestInit = {
-    method: "POST",
-    body: upload.body,
-    headers: upload.headers,
-    redirect: "manual",
-    signal,
-  };
-  const res = await fetch(url, init).catch((e) => {
-    const reason = `elegoo upload failed: ${e instanceof Error ? e.message : String(e)}`;
-    throw ctx.signal.aborted
-      ? new PrintNotStartedError(reason)
-      : new StageError("transport", reason);
-  });
-  refuseRedirect(res, "elegoo upload");
-  if (!res.ok)
-    throw new StageError(
-      "transport",
-      `elegoo upload failed: ${res.status} (confirm route — see VERIFY note)`,
-    );
 }

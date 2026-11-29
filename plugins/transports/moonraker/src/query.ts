@@ -42,6 +42,15 @@ export function parseQuery(json: unknown): PrinterObjects {
   return parsed.data.result?.status ?? {};
 }
 
+export async function readQuery(res: Response): Promise<PrinterObjects | string> {
+  try {
+    return parseQuery(await res.json());
+  } catch (err) {
+    if (err instanceof StageError) return err.reason;
+    return `unreadable reply: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
 const MIN_PROGRESS_FOR_ESTIMATE = 0.01;
 const MIN_ELAPSED_SECONDS = 1;
 

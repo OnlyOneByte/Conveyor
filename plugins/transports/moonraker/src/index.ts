@@ -16,7 +16,7 @@ import { multipartFileUpload, refuseRedirect, uploadSignal } from "@conveyor/sha
 import { historyEnd } from "./history.ts";
 import { poll, positiveSetting, reach, unresolved } from "./poll.ts";
 import { pruneGcodes } from "./prune.ts";
-import { parseQuery, printProgressOf } from "./query.ts";
+import { printProgressOf, readQuery } from "./query.ts";
 import { moonrakerReadiness } from "./ready.ts";
 import { printWatch, STANDBY_ENDED, STANDBY_POLLS } from "./watch.ts";
 
@@ -130,19 +130,19 @@ export const moonraker: TransportPlugin = {
         typeof at === "string"
           ? at
           : await poll(`${at.base}${query}`, at.headers, timeoutMs, signal);
-      if (typeof res === "string") {
+      const objects = typeof res === "string" ? res : await readQuery(res);
+      if (typeof objects === "string") {
         failures++;
         if (failures >= failuresAllowed || signal?.aborted)
           throw new StageError(
             "transport",
-            `moonraker status query failed: ${res} (${failures} in a row)`,
+            `moonraker status query failed: ${objects} (${failures} in a row)`,
           );
         await sleep(pollMs, signal);
         continue;
       }
       failures = 0;
 
-      const objects = parseQuery(await res.json());
       const ps = objects.print_stats;
       const state = ps?.state ?? "unknown";
       const progress = clamp01(
