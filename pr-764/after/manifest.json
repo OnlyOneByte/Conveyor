@@ -1,5 +1,5 @@
 {
-  "url": "http://127.0.0.1:44961",
+  "url": "http://127.0.0.1:45503",
   "warnings": [],
   "results": [
     {
@@ -73,7 +73,7 @@
       "width": 1440,
       "warnings": [],
       "png": "new-job-1440.png",
-      "gifBytes": 655887,
+      "gifBytes": 626163,
       "gif": "new-job-1440.gif"
     },
     {
@@ -81,7 +81,7 @@
       "width": 1440,
       "warnings": [],
       "png": "job-progress-1440.png",
-      "gifBytes": 363008,
+      "gifBytes": 380146,
       "gif": "job-progress-1440.gif"
     },
     {
@@ -119,7 +119,7 @@
       "width": 1440,
       "warnings": [],
       "png": "make-print-1440.png",
-      "gifBytes": 526906,
+      "gifBytes": 528016,
       "gif": "make-print-1440.gif"
     },
     {
@@ -175,7 +175,7 @@
       "width": 1440,
       "warnings": [],
       "png": "jobs-keys-1440.png",
-      "gifBytes": 761160,
+      "gifBytes": 754569,
       "gif": "jobs-keys-1440.gif"
     },
     {
@@ -447,7 +447,7 @@
       "width": 1440,
       "warnings": [],
       "png": "keyboard-1440.png",
-      "gifBytes": 819727,
+      "gifBytes": 837810,
       "gif": "keyboard-1440.gif"
     },
     {
@@ -563,7 +563,7 @@
       "width": 1440,
       "warnings": [],
       "png": "belt-expand-1440.png",
-      "gifBytes": 498159,
+      "gifBytes": 519141,
       "gif": "belt-expand-1440.gif"
     },
     {
@@ -571,7 +571,7 @@
       "width": 1440,
       "warnings": [],
       "png": "belt-motion-1440.png",
-      "gifBytes": 1130061,
+      "gifBytes": 1161462,
       "gif": "belt-motion-1440.gif"
     },
     {
@@ -579,7 +579,7 @@
       "width": 1440,
       "warnings": [],
       "png": "belt-motion-reduced-1440.png",
-      "gifBytes": 1438709,
+      "gifBytes": 1447948,
       "gif": "belt-motion-reduced-1440.gif"
     },
     {
@@ -611,7 +611,7 @@
       "width": 1440,
       "warnings": [],
       "png": "track-keys-1440.png",
-      "gifBytes": 312553,
+      "gifBytes": 312255,
       "gif": "track-keys-1440.gif"
     },
     {
@@ -649,7 +649,7 @@
       "width": 1440,
       "warnings": [],
       "png": "primitives-keys-1440.png",
-      "gifBytes": 432085,
+      "gifBytes": 428544,
       "gif": "primitives-keys-1440.gif"
     },
     {
@@ -693,7 +693,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printers-keys-1440.png",
-      "gifBytes": 994582,
+      "gifBytes": 1039234,
       "gif": "printers-keys-1440.gif"
     },
     {
@@ -707,7 +707,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printers-add-1440.png",
-      "gifBytes": 806079,
+      "gifBytes": 863267,
       "gif": "printers-add-1440.gif"
     },
     {
@@ -751,7 +751,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printers-clear-secrets-1440.png",
-      "gifBytes": 811224,
+      "gifBytes": 811093,
       "gif": "printers-clear-secrets-1440.gif"
     },
     {
@@ -1011,7 +1011,7 @@
       "width": 1440,
       "warnings": [],
       "png": "motion-demo-1440.png",
-      "gifBytes": 389657,
+      "gifBytes": 401627,
       "gif": "motion-demo-1440.gif"
     },
     {
@@ -1198,8 +1198,9 @@
       "scene": "jobs-arrows-keys-off",
       "width": 1440,
       "warnings": [],
-      "error": "waitFor: Timeout 3000ms exceeded.. Asset requests: none failed and none answered other than 200. Caddy logged 0 error line(s) during the shot (jobs-arrows-keys-off-1440.caddy.log)",
-      "png": "jobs-arrows-keys-off-1440.png"
+      "png": "jobs-arrows-keys-off-1440.png",
+      "gifBytes": 312634,
+      "gif": "jobs-arrows-keys-off-1440.gif"
     },
     {
       "scene": "make-upload-too-big",
@@ -1290,7 +1291,7 @@
       "width": 390,
       "warnings": [],
       "png": "new-job-390.png",
-      "gifBytes": 660150,
+      "gifBytes": 660228,
       "gif": "new-job-390.gif"
     },
     {
@@ -1298,7 +1299,7 @@
       "width": 390,
       "warnings": [],
       "png": "job-progress-390.png",
-      "gifBytes": 375015,
+      "gifBytes": 365627,
       "gif": "job-progress-390.gif"
     },
     {
@@ -1644,7 +1645,7 @@
       "width": 390,
       "warnings": [],
       "png": "keyboard-390.png",
-      "gifBytes": 1011849,
+      "gifBytes": 1021052,
       "gif": "keyboard-390.gif"
     },
     {
@@ -1766,7 +1767,7 @@
       "width": 390,
       "warnings": [],
       "png": "track-keys-390.png",
-      "gifBytes": 514524,
+      "gifBytes": 512877,
       "gif": "track-keys-390.gif"
     },
     {
@@ -1810,7 +1811,7 @@
       "width": 390,
       "warnings": [],
       "png": "primitives-keys-390.png",
-      "gifBytes": 637641,
+      "gifBytes": 637506,
       "gif": "primitives-keys-390.gif"
     },
     {
@@ -1854,7 +1855,7 @@
       "width": 390,
       "warnings": [],
       "png": "printers-keys-390.png",
-      "gifBytes": 1338184,
+      "gifBytes": 1335947,
       "gif": "printers-keys-390.gif"
     },
     {
@@ -1868,7 +1869,7 @@
       "width": 390,
       "warnings": [],
       "png": "printers-add-390.png",
-      "gifBytes": 1146540,
+      "gifBytes": 1182742,
       "gif": "printers-add-390.gif"
     },
     {
@@ -1900,7 +1901,7 @@
       "width": 390,
       "warnings": [],
       "png": "printers-clear-secrets-390.png",
-      "gifBytes": 1141349,
+      "gifBytes": 1140466,
       "gif": "printers-clear-secrets-390.gif"
     },
     {
@@ -2281,8 +2282,9 @@
       "scene": "jobs-arrows-keys-off",
       "width": 390,
       "warnings": [],
-      "error": "waitFor: Timeout 3000ms exceeded.. Asset requests: none failed and none answered other than 200. Caddy logged 0 error line(s) during the shot (jobs-arrows-keys-off-390.caddy.log)",
-      "png": "jobs-arrows-keys-off-390.png"
+      "png": "jobs-arrows-keys-off-390.png",
+      "gifBytes": 519906,
+      "gif": "jobs-arrows-keys-off-390.gif"
     }
   ]
 }
