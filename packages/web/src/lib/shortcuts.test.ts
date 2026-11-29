@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Command, matchCommands } from "./commands";
-import { CHORD_MS, createShortcuts, inTextField, keyName, step } from "./shortcuts";
+import { CHORD_MS, createShortcuts, inTextField, keyName, rowKey, step } from "./shortcuts";
 
 const setup = (singleKeys = true) => {
   const ran: string[] = [];
@@ -142,6 +142,19 @@ describe("the shortcut registry", () => {
       step(1, -1, 3),
       step(0, -1, 3),
     ]).toEqual([0, 1, 2, 0, 0, 0]);
+  });
+
+  test("the arrow keys, Home and End move through rows, whatever the single-key setting", () => {
+    expect([
+      rowKey("ArrowDown", 0, 3),
+      rowKey("ArrowDown", 2, 3),
+      rowKey("ArrowUp", 2, 3),
+      rowKey("ArrowUp", 0, 3),
+      rowKey("Home", 2, 3),
+      rowKey("End", 0, 3),
+    ]).toEqual([1, 2, 1, 0, 0, 2]);
+    expect(rowKey("j", 0, 3)).toBeNull();
+    expect(rowKey("Enter", 0, 3)).toBeNull();
   });
 });
 
