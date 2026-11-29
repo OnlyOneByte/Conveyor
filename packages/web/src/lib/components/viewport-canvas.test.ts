@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { hasWebGL, memoiseImport, NO_RENDERER, NO_WEBGL } from "./viewport-canvas.js";
+import {
+  memoiseImport,
+  NO_RENDERER,
+  NO_WEBGL,
+  OLD_WEBGL,
+  webglProblem,
+} from "./viewport-canvas.js";
 
 const canvasWith = (contexts: Record<string, unknown>) => {
   const asked: string[] = [];
@@ -12,21 +18,23 @@ const canvasWith = (contexts: Record<string, unknown>) => {
   return { make, asked };
 };
 
-describe("hasWebGL", () => {
-  test("WebGL 2 is what the preview needs, and it's the only thing asked for", () => {
+describe("webglProblem", () => {
+  test("WebGL 2 is what the preview needs, and then nothing else is asked for", () => {
     const { make, asked } = canvasWith({ webgl2: {} });
-    expect(hasWebGL(make)).toBe(true);
+    expect(webglProblem(make)).toBeNull();
     expect(asked).toEqual(["webgl2"]);
   });
 
-  test("WebGL 1 alone isn't enough, because three.js only draws with WebGL 2", () => {
+  test("WebGL 1 alone is on but too old, because three.js only draws with WebGL 2", () => {
     const { make, asked } = canvasWith({ webgl: {} });
-    expect(hasWebGL(make)).toBe(false);
-    expect(asked).toEqual(["webgl2"]);
+    expect(webglProblem(make)).toBe(OLD_WEBGL);
+    expect(asked).toEqual(["webgl2", "webgl"]);
   });
 
   test("a browser with WebGL turned off has none", () => {
-    expect(hasWebGL(canvasWith({}).make)).toBe(false);
+    const { make, asked } = canvasWith({});
+    expect(webglProblem(make)).toBe(NO_WEBGL);
+    expect(asked).toEqual(["webgl2", "webgl"]);
   });
 
   test("a canvas that throws counts as no WebGL, not an error page", () => {
@@ -35,16 +43,17 @@ describe("hasWebGL", () => {
         throw new Error("Error creating WebGL context.");
       },
     });
-    expect(hasWebGL(broken)).toBe(false);
+    expect(webglProblem(broken)).toBe(NO_WEBGL);
     expect(
-      hasWebGL(() => {
+      webglProblem(() => {
         throw new Error("no canvas");
       }),
-    ).toBe(false);
+    ).toBe(NO_WEBGL);
   });
 
   test("the placeholder says why the preview is missing", () => {
     expect(NO_WEBGL).toBe("The 3D preview needs WebGL, which this browser has turned off.");
+    expect(OLD_WEBGL).toBe("This browser's WebGL is too old for the 3D preview.");
     expect(NO_RENDERER).toBe("The 3D preview couldn't start in this browser.");
   });
 });

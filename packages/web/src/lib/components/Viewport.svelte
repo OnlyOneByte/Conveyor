@@ -2,14 +2,14 @@
   import { onMount } from "svelte";
   import { announce } from "#lib/announce.js";
   import type ViewportCanvas from "./ViewportCanvas.svelte";
-  import { hasWebGL, loadViewportCanvas, NO_RENDERER, NO_WEBGL } from "./viewport-canvas.js";
+  import { loadViewportCanvas, NO_RENDERER, webglProblem } from "./viewport-canvas.js";
 
   export let params: Record<string, unknown> = {};
   export let file: File | null = null;
 
   let canvas: typeof ViewportCanvas | null = null;
   let failed = false;
-  let blocked = false;
+  let blocked: string | null = null;
   let crashed = false;
 
   const crash = () => {
@@ -18,7 +18,7 @@
   };
 
   onMount(() => {
-    blocked = !hasWebGL();
+    blocked = webglProblem();
     if (blocked) return;
     loadViewportCanvas().then(
       (module) => (canvas = module.default),
@@ -36,8 +36,8 @@
   </svelte:boundary>
 {:else}
   <div class="placeholder">
-    <span class="cube" class:still={blocked || crashed} aria-hidden="true"></span>
-    <span class="note">{blocked ? NO_WEBGL : crashed ? NO_RENDERER : failed ? "The 3D preview didn't load. Reload the page to try again." : "Loading the 3D preview…"}</span>
+    <span class="cube" class:still={blocked !== null || crashed} aria-hidden="true"></span>
+    <span class="note">{blocked ? blocked : crashed ? NO_RENDERER : failed ? "The 3D preview didn't load. Reload the page to try again." : "Loading the 3D preview…"}</span>
   </div>
 {/if}
 
