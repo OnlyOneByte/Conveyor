@@ -53,11 +53,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Pick the OS package refresh key from the release commit's date
+      - name: Pick the OS package refresh key from the release commit's date and Debian's security archive
         id: refresh
         run: |
-          key=$(TZ=UTC git show -s --format=%cd --date=format-local:%F HEAD)
-          test -n "$key"
+          day=$(TZ=UTC git show -s --format=%cd --date=format-local:%F HEAD)
+          test -n "$day"
+          key=$(scripts/os-refresh-key.sh "$day")
           echo "key=$key" >> "$GITHUB_OUTPUT"
 
       - name: Build and push by digest
