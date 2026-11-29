@@ -57,6 +57,14 @@ dialog[open]::backdrop { opacity: 1; }
 @keyframes fade { to { opacity: 0; } }
 @keyframes slide { to { translate: 0 var(--s2); } }
 @keyframes land { from { opacity: 0; scale: 0.9; } }
+.handoff {
+  position: fixed; z-index: 30; max-width: 240px; padding: var(--s1-5) var(--s3);
+  overflow: hidden; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-ink);
+  box-shadow: var(--lift-hi); font: 700 var(--fs-chip) var(--display);
+  white-space: nowrap; text-overflow: ellipsis; pointer-events: none;
+}
+.arrived { animation: arrive var(--t-hop) var(--ease-pop); }
+@keyframes arrive { 35% { scale: 1.08; box-shadow: 0 0 0 4px var(--accent); } }
 @starting-style {
   dialog[open],
   [popover]:popover-open { opacity: 0; translate: 0 var(--s2); }

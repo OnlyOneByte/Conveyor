@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { handOff } from "#lib/handoff.js";
   import Button from "#lib/ui/Button.svelte";
   import { measured } from "#lib/ui/behaviour.js";
   import ErrorDetails from "./ErrorDetails.svelte";
@@ -18,9 +19,14 @@
   let say: HTMLElement | null = null;
   let print: HTMLButtonElement | null = null;
 
-  $: if (!error || retried) handOff();
+  let flown = false;
+  $: if (!error || retried) refocus();
+  $: if (sent !== flown) {
+    flown = sent;
+    if (sent && print) handOff(print, summary);
+  }
 
-  function handOff() {
+  function refocus() {
     if (say?.contains(document.activeElement)) print?.focus();
   }
 </script>
@@ -41,7 +47,8 @@
     </div>
   {:else if last}
     <p class="last" role="status">
-      Sent to {last.printer} · <a href="/jobs/{encodeURIComponent(last.id)}">See the job</a>
+      Sent to {last.printer}, now on the belt ·
+      <a href="/jobs/{encodeURIComponent(last.id)}">See the job</a>
     </p>
   {/if}
   <div class="bar">
@@ -52,7 +59,9 @@
       </span>
     </p>
     {#if none}<a class="print" href="/printers?add">Add printer</a>
-    {:else}<button type="submit" class="print" bind:this={print} disabled={!ready} aria-disabled={busy}>
+    {:else}<button
+      type="submit" class="print" class:sent bind:this={print} disabled={!ready} aria-disabled={busy}
+    >
       {sent ? "Sent ✓" : busy ? "Sending…" : "Print"}
     </button>{/if}
   </div>
@@ -82,7 +91,11 @@
   }
   .detail { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .change { flex: none; }
-  .last { margin: 0 0 var(--s2); font-weight: 600; }
+  .last {
+    margin: 0 0 var(--s2); font-weight: 600;
+    animation: rise var(--t-move) var(--ease-move) var(--t-fast) both;
+  }
+  @keyframes rise { from { opacity: 0; translate: 0 var(--s3); } }
   .say { margin: 0 0 var(--s2); }
   .say a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
   .last a, .change { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
@@ -97,6 +110,8 @@
     min-height: 54px; padding: 0 var(--s5); border: 0; border-radius: var(--r-chip);
     background: var(--accent); color: var(--accent-ink); font-size: var(--fs-section); font-weight: 800;
   }
+  button.print { transition: background-color var(--t-move) var(--ease-move), color var(--t-move); }
+  .print.sent { background: var(--ok); color: var(--bg); animation: land var(--t-move) var(--ease-pop); }
   a.print { display: inline-flex; align-items: center; flex: none; text-decoration: none; }
   @media (hover: hover) { .print:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--dock-ink); } }
   .print:focus-visible { outline: 3px solid var(--dock-ink); outline-offset: 3px; }

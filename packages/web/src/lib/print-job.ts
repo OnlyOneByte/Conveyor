@@ -41,7 +41,7 @@ export function printJob(go: (to: string) => Promise<unknown>, send: Send = send
     try {
       const { jobId } = await send(request, retryOf);
       await go(`/?job=${encodeURIComponent(jobId)}`);
-      announce(`${label} sent to ${printer}.`);
+      announce(`${label} sent to ${printer}. It's on the belt.`);
       jobSent();
       patch({ error: null, retried: null, last: { id: jobId, printer }, sent: true });
       setTimeout(() => patch({ sent: false }), SENT_MS);

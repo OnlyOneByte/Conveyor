@@ -70,7 +70,7 @@
 {#if collapsed}
   <section class="bar" aria-label="On the belt">
     <b>Belt</b>
-    <span class="seg" class:off={offline}>{offline ? OFFLINE : `${waiting} ${BINS.waiting}`}</span>
+    <span class="seg" class:off={offline} data-belt-in>{offline ? OFFLINE : `${waiting} ${BINS.waiting}`}</span>
     <span class="mini" class:stale={offline} aria-hidden="true">{#each TICKS as x (x)}<u style="left: {x * 100}%"></u>{/each}{#each dots as dot (dot.id)}<i style="left: {dot.x * 100}%"></i>{/each}</span>
     <span class="sr">{dots.length} on the belt{offline ? ", the last jobs it saw" : ""}</span>
     {#if finishedToday !== undefined}<a class="seg good" href="/jobs?day=today">{BINS.finished} {today(finishedToday)}</a>{/if}
