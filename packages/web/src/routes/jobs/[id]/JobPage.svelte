@@ -63,7 +63,9 @@
   $: since = state ? WHEN[state] : live?.state === "queued" ? "Added" : "Started";
   $: stamp = at === undefined ? "" : new Date(at).toLocaleString([], DATE);
   $: when = stamp && `${since} ${stamp}`;
-  $: tone = state ?? (live?.state === "queued" ? "queued" : "live");
+  $: tone =
+    state ??
+    (live && (live.state === "queued" || SETTLED.includes(live.state)) ? live.state : "live");
   $: pill = pillText(job ?? live ?? { state: "queued" });
   $: meta = [data.printer, data.profile].filter(Boolean).join(" · ");
   let seenLive = "";

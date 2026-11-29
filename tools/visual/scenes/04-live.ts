@@ -61,12 +61,12 @@ const FAILED: Step[] = [
   { absent: "main >> text=Sending to the printer didn't finish" },
 ];
 
-const INSTANT = "^(?:0s|1e-06s)$";
+export const INSTANT = "^(?:0s|1e-06s)$";
 const LANDS: Step[] = [
   { computed: "main .live.landed .big b", property: "animation-name", matches: "^land$" },
   { computed: "main .pill.landed", property: "animation-name", matches: "^land$" },
 ];
-const LANDED: Step[] = [
+export const LANDED: Step[] = [
   { waitFor: "main .live >> text=Took 1 h 13 min" },
   ...LANDS,
   { computed: "main .live .bar.done i", property: "transition-property", matches: "transform" },
@@ -119,15 +119,11 @@ export const scenes: Scene[] = [
     ...finish("finish-wide", "done", [...LANDED, { wait: 700 }], { state: "printing" }, {}, [1440]),
     record: true,
   },
-  {
-    ...finish("finish-reduced", "done", [
-      { waitFor: "main .live.landed .big b" },
-      { computed: "main .live.landed .big b", property: "animation-duration", matches: INSTANT },
-      { computed: "main .pill.landed", property: "animation-duration", matches: INSTANT },
-    ]),
-    reducedMotion: true,
-  },
-  finish("fail-phone", "failed", [...FAILED, { absent: "main .live li.stop >> text=Send" }]),
+  finish("fail-phone", "failed", [
+    ...FAILED,
+    { absent: "main .live li.stop >> text=Send" },
+    { wait: 700 },
+  ]),
   {
     ...finish(
       "fail-wide",
@@ -144,13 +140,13 @@ export const scenes: Scene[] = [
   finish(
     "cancel-queued-phone",
     "canceled",
-    [{ absent: "main .live li.stop" }, { absent: "main .live li.past" }],
+    [{ absent: "main .live li.stop" }, { absent: "main .live li.past" }, { wait: 700 }],
     { state: "queued", timings: [] },
     { stage: null, timings: [], artifacts: {}, filament: {} },
   ),
 ];
 
-function finish(
+export function finish(
   name: string,
   state: "done" | "failed" | "canceled",
   checks: Step[],
