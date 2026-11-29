@@ -131,6 +131,7 @@ export async function* streamStatus(
       for (let next = queue.shift(); next !== undefined; next = queue.shift()) yield next;
     }
   } finally {
+    closed = true;
     clearTimeout(idleTimer);
     clearTimeout(retryTimer);
     clearInterval(refreshTimer);

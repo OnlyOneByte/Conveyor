@@ -267,7 +267,7 @@ SDCP (Smart Device Control Protocol), written from the
 - Reconnect (`src/stream.ts`): a status socket that closes or errors mid-print doesn't end the stream. It
   connects again `RECONNECT_MS` (2 s) after the drop, and keeps retrying at that spacing. The idle timer runs
   on across reconnects, so a printer that stays unreachable fails the job after `ELEGOO_STATUS_TIMEOUT_MS`
-  with "no print status for <ms> ms". A cancel ends the stream at once, with no reconnect, and clears a
+  with "no print status for <ms> ms". A cancel, or the reader stopping at the print's end, ends the stream for good, with no reconnect, and clears a
   reconnect that is still waiting. Each new socket asks for status (`Cmd 0`) as soon as it opens: a change
   the printer pushed while the socket was down went nowhere, so a print that finished or paused in the gap is
   read at once rather than at the next refresh.

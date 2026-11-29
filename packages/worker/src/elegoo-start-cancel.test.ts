@@ -8,6 +8,7 @@ import { z } from "zod";
 import { harness } from "../test/helpers/pipeline-harness";
 
 const START_PRINT = 128;
+const PRINTER = "10.0.0.9";
 const STOP_PRINT = 130;
 const IDLE = JSON.stringify({
   Topic: "sdcp/status/mainboard-abc",
@@ -26,7 +27,7 @@ class NeverAcksStart {
   send(raw: string) {
     const frame = JSON.parse(raw);
     const cmd: number = frame.Data.Cmd;
-    NeverAcksStart.sent.push(cmd);
+    if (new URL(this.url).hostname === PRINTER) NeverAcksStart.sent.push(cmd);
     if (cmd === 0) return queueMicrotask(() => this.onmessage?.({ data: IDLE }));
     if (cmd === START_PRINT) return;
     const ack = JSON.stringify({ Data: { RequestID: frame.Data.RequestID, Data: { Ack: 0 } } });
@@ -92,7 +93,6 @@ test("a cancel during the START_PRINT ack wait ends the job canceled at once and
 
   const run = job.run();
   await until(() => NeverAcksStart.sent.includes(START_PRINT), "START_PRINT was never sent");
-  await Bun.sleep(100);
   const canceledAt = Date.now();
   job.controller.abort();
   const outcome = await Promise.race([run, Bun.sleep(5000).then(() => "still waiting")]);
