@@ -5,25 +5,31 @@
   import { page } from "$app/state";
   import type { JobPageData } from "./+page.js";
   import type { PageData } from "./$types";
-  import JobPage from "./JobPage.svelte";
+  import type JobPageView from "./JobPage.svelte";
 
   export let data: PageData;
 
   let shown: JobPageData | null = null;
+  let JobPage: typeof JobPageView | null = null;
   let shownId = "";
   let failed: string | null = null;
+  let codeDown = false;
   afterNavigate(({ to }) => {
     if (to && location.pathname !== to.url.pathname) replaceState(to.url, {});
   });
   $: show(data.page, page.params.id ?? "");
-  $: down = failed !== null && !shown;
+  $: down = (failed !== null || codeDown) && !shown;
 
   function show(pending: Promise<JobPageData>, id: string) {
     failed = null;
+    codeDown = false;
     if (id !== shownId) [shown, shownId] = [null, id];
-    void pending.then(
-      (loaded) => {
-        if (pending === data.page) shown = loaded;
+    void Promise.all([pending, data.view]).then(
+      ([loaded, view]) => {
+        if (pending !== data.page) return;
+        codeDown = view === null;
+        JobPage = view;
+        if (view) shown = loaded;
       },
       (e: unknown) => {
         if (pending === data.page) failed = e instanceof Error ? e.message : String(e);
@@ -40,12 +46,16 @@
 {#if down}
   <section class="down" role="alert" aria-labelledby="down-title">
     <h1 id="down-title">Can't load this job</h1>
-    <p>Conveyor didn't answer. Check that it's running, then try again.</p>
-    <ErrorDetails detail={failed || null} />
+    {#if codeDown}
+      <p>This page didn't finish loading. Check your connection and try again, or reload the page.</p>
+    {:else}
+      <p>Conveyor didn't answer. Check that it's running, then try again.</p>
+      <ErrorDetails detail={failed || null} />
+    {/if}
     <button class="btn primary" type="button" on:click={() => refreshAll()}>Try again</button>
   </section>
-{:else if shown}
-  <JobPage data={shown} />
+{:else if shown && JobPage}
+  <svelte:component this={JobPage} data={shown} />
 {:else}
   <Skeleton kind="receipt" count={4} label="Loading the job" />
 {/if}

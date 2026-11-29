@@ -33,6 +33,7 @@
   let height = 0;
   let kept = 0;
   let reached = -1;
+  let bigHeight = 0;
   $: outcome = settled?.state ?? (view && SETTLED.includes(view.state) ? view.state : null);
   $: if (!outcome) kept = height;
   $: live = STEPS.findIndex(([step]) => step === view?.state);
@@ -45,12 +46,16 @@
   $: pct = view ? percent(view) : 0;
   $: detail = view?.state === "printing" ? printLine(view.print, view.at, clock) : "";
 
+  $: landed = Boolean(outcome && kept);
+  $: barred = outcome ? outcome === "done" : view !== null && measured(view);
+
   $: place =
     view?.state === "queued" && $activeJobs ? placeInLine(view.jobId, $activeJobs.jobs) : null;
 </script>
 
 <section
-  class="live" bind:clientHeight={height} style:min-height={outcome && kept ? `${kept}px` : null}
+  class="live" class:landed bind:clientHeight={height}
+  style:min-height={outcome && kept ? `${kept}px` : null}
 >
   <h2>Progress</h2>
   {#if view?.state === "queued"}
@@ -76,21 +81,22 @@
     {/each}
   </ol>
   {#if outcome}
-    <p class="big">
+    <p class="big" style:min-height={landed && bigHeight ? `${bigHeight}px` : null}>
       <b>{OUTCOME[outcome] ?? "Finished"}</b>
       {#if note}<span>{note.title}</span>{:else if took}<span>Took {duration(took)}</span>{/if}
       {#if note}<span class="why">{note.detail}</span>{/if}
     </p>
-    {#if outcome === "done"}
-      <div class="bar done" role="progressbar" aria-label="Job progress" aria-valuenow={100}
-        aria-valuemin={0} aria-valuemax={100}><i></i></div>
-    {/if}
-  {:else if view && measured(view)}
-    <p class="big"><b>{pct}%</b>{#if detail}<span>{detail}</span>{/if}</p>
+  {:else if barred}
+    <p class="big" bind:clientHeight={bigHeight}>
+      <b>{pct}%</b>{#if detail}<span>{detail}</span>{/if}
+    </p>
+  {/if}
+  {#if barred}
     <div
-      class="bar" role="progressbar" aria-label="{STEPS[now]?.[1] ?? 'Job'} progress"
-      aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
-    ><i style:transform="scaleX({pct / 100})"></i></div>
+      class="bar" class:done={outcome === "done"} role="progressbar"
+      aria-label={outcome ? "Job progress" : `${STEPS[now]?.[1] ?? "Job"} progress`}
+      aria-valuenow={outcome ? 100 : pct} aria-valuemin={0} aria-valuemax={100}
+    ><i style:transform="scaleX({outcome ? 1 : pct / 100})"></i></div>
   {/if}
 </section>
 
@@ -125,10 +131,18 @@
   .steps li.stop { color: var(--ink); }
   .steps li.stop::before { background: var(--err); }
   .steps li.stop::after { content: "stopped"; font: 500 var(--fs-mono) var(--mono); color: var(--err); }
-  .bar.done i { transform: scaleX(1); background: var(--ok); }
+  .steps li::before { transition: background-color var(--t-move) var(--ease-move); }
+  .landed .big b { animation: land var(--t-move) var(--ease-pop) var(--t-fast) both; }
+  .landed .big span { animation: land var(--t-move) var(--ease-move) var(--t-move) both; }
+  .landed li.stop::before { animation: stop var(--t-hop) var(--ease-move); }
+  @keyframes stop { 30% { scale: 1 2.4; } }
+  .bar.done i { background: var(--ok); }
   .bar {
     height: 14px; border-radius: var(--r-pill); overflow: hidden;
     background: var(--sunk); border: 1px solid var(--field-line);
   }
-  .bar i { display: block; height: 100%; background: var(--live); transform-origin: left; transition: transform var(--t-move) var(--ease-move); }
+  .bar i {
+    display: block; height: 100%; background: var(--live); transform-origin: left;
+    transition: transform var(--t-move) var(--ease-move), background-color var(--t-move) var(--ease-move);
+  }
 </style>

@@ -152,3 +152,21 @@ test("a cancel during the reconnect wait opens no new socket", async () => {
   await Bun.sleep(1_000);
   expect(fake.connections).toBe(1);
 });
+
+test("a stream its reader stops at the print's end closes for good, with no reconnect", async () => {
+  const fake = printer({ state: PRINTING, onAnswer: (self) => self.set(DONE) });
+  let closes = 0;
+  const closed = new Promise<void>((resolve) => {
+    void fake.dropped.then(() => {
+      closes++;
+      resolve();
+    });
+  });
+  expect(await drain(watch(fake.address, 5_000, 50))).toEqual({
+    states: ["printing", "done"],
+    error: undefined,
+  });
+  await closed;
+  await Bun.sleep(500);
+  expect([closes, fake.connections]).toEqual([1, 1]);
+});
