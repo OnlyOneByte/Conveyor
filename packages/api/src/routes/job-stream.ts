@@ -28,6 +28,11 @@ function newerThan(after: number, payload: string): boolean {
   return event.seq > after;
 }
 
+function staleLive(after: number, payload: string): boolean {
+  const seq = parseStatusEvent(payload)?.seq;
+  return seq !== undefined && seq <= after;
+}
+
 function withTimeout<T>(read: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
@@ -68,6 +73,7 @@ export function registerJobStream(app: FastifyInstance, deps: JobStreamDeps): vo
         if (snapshot && newerThan(sentSeq, snapshot)) forward(snapshot);
       } catch (err) {
         req.log.warn({ err, jobId }, "job stream resync after a reconnect failed");
+        finish(JOB_STREAM_CLOSE.failed, "job stream failed");
       }
     };
     socket.on("close", () => {
@@ -79,8 +85,9 @@ export function registerJobStream(app: FastifyInstance, deps: JobStreamDeps): vo
       stop = await deps.hub.watch(
         jobChannel(jobId),
         (payload) => {
-          if (live) forward(payload);
-          else if (buffered.push(payload) > limits.buffered) {
+          if (live) {
+            if (!staleLive(sentSeq, payload)) forward(payload);
+          } else if (buffered.push(payload) > limits.buffered) {
             req.log.error({ jobId }, "job stream buffer overflowed before the snapshot");
             finish(JOB_STREAM_CLOSE.failed, "job stream failed");
           }

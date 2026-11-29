@@ -90,7 +90,7 @@ subscriber made ioredis send its ready check after the first `SUBSCRIBE`, which 
 `1011`. Redis doesn't replay messages a subscriber missed while it was disconnected, so each time the
 subscriber is ready again after a reconnect, every live socket re-reads its job's snapshot (within the same
 5 s) and sends it if its `seq` is above the last one sent. A job that finished during the gap still sends its
-terminal state and closes with `1000`. A failed re-read is logged, and the socket stays open.
+terminal state and closes with `1000`. A failed or slow re-read is logged and closes the socket with `1011`, so the job page re-reads over HTTP and reconnects instead of waiting on a stream that may never hear the end. Once live, a stamped frame whose `seq` is no newer than the last one sent is dropped, so a frame still in flight on the subscriber after a resync can't repeat a state or step the page back; a frame with no `seq`, from an older worker, is still sent.
 
 ## Estimates on `GET /jobs/active` (`estimates.ts`)
 
@@ -366,7 +366,9 @@ the api's log into the worker's.
     running upload owns) sets it at startup, each kept upload adds to it, and an upload that starts more than
     60 s after the last scan first waits for a fresh one, which picks up files the worker's retention deleted;
     uploads that start together while it runs share that one scan.
-    A file kept while a scan runs is added on top of what the scan found. No scan runs synchronously on the
+    A file kept while a scan runs is added on top of what the scan found, and counted once: each upload's final
+    `<uuid>.stl` is skipped by every scan from the moment it starts until a scan that began before it was kept
+    has finished. No scan runs synchronously on the
     request path. Every chunk is reserved against `stored + in flight` before it is written. An upload
     that would pass the cap gets `507` and `the uploads folder is full (CONVEYOR_UPLOADS_MAX_BYTES)…`, at
     once when the folder is already full and otherwise at the chunk that doesn't fit, with `Connection:
@@ -374,7 +376,8 @@ the api's log into the worker's.
     stored bytes when it is kept. A re-count of the whole folder just before the rename stays as a backstop.
     Every race between uploads only overcounts, so a full folder can refuse slightly early, never late.
     Other files in the folder don't count. Unset, there is no folder cap.
-  - **Extension:** the file must end in `.stl`, otherwise 415.
+  - **Extension:** the file must end in `.stl`, otherwise 415 with `Connection: close`, so a body that is
+    still arriving can't hold the connection open.
   - **Complete body:** a multipart body that breaks off is a 400: "the upload didn't finish. Try again."
   - **Time limits:** an upload that sends no bytes for `UPLOAD_IDLE_TIMEOUT_MS` (default 30 s), or isn't
     finished within `UPLOAD_TIMEOUT_MS`, is cut off with a 408: "the upload took too long. Try again on a

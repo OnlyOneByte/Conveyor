@@ -84,6 +84,40 @@ describe("folderBudget", () => {
     expect(fits(next.take, 400)).toBe(true);
   });
 
+  test("an upload renamed into place and committed during a rescan is counted once, then from disk", async () => {
+    let gate: (() => void) | undefined;
+    const scan = async (path: string, skip: ReadonlySet<string>) => {
+      if (gate) await new Promise<void>((resolve) => (gate = resolve));
+      return folderBytes(path, skip);
+    };
+    const budget = await folderBudget(folder(), 1000, 60_000, now, scan);
+    const kept = await budget.start(part(A));
+    kept.take(400);
+    clock = 60_000;
+    gate = () => {};
+    const scanning = budget.start(part(B));
+    writeFileSync(join(dir, `${A}.stl`), Buffer.alloc(400));
+    kept.commit(400);
+    gate();
+    gate = undefined;
+    const next = await scanning;
+    expect([fits(next.take, 601), fits(next.take, 600)]).toEqual([false, true]);
+    next.release();
+    clock = 120_000;
+    const later = await budget.start(part(C));
+    expect([fits(later.take, 601), fits(later.take, 600)]).toEqual([false, true]);
+  });
+
+  test("a released upload's file name isn't skipped by later rescans", async () => {
+    const budget = await folderBudget(folder(), 1000, 60_000, now);
+    const dropped = await budget.start(part(A));
+    dropped.release();
+    writeFileSync(join(dir, `${A}.stl`), Buffer.alloc(700));
+    clock = 60_000;
+    const next = await budget.start(part(B));
+    expect([fits(next.take, 301), fits(next.take, 300)]).toEqual([false, true]);
+  });
+
   test("a released reservation gives its bytes back, once", async () => {
     const budget = await folderBudget(folder(), 1000, 60_000, now);
     const first = await budget.start(part(A));
