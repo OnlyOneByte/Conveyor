@@ -13,20 +13,23 @@
   let JobPage: typeof JobPageView | null = null;
   let shownId = "";
   let failed: string | null = null;
+  let codeDown = false;
   afterNavigate(({ to }) => {
     if (to && location.pathname !== to.url.pathname) replaceState(to.url, {});
   });
   $: show(data.page, page.params.id ?? "");
-  $: down = failed !== null && !shown;
+  $: down = (failed !== null || codeDown) && !shown;
 
   function show(pending: Promise<JobPageData>, id: string) {
     failed = null;
+    codeDown = false;
     if (id !== shownId) [shown, shownId] = [null, id];
     void Promise.all([pending, data.view]).then(
       ([loaded, view]) => {
         if (pending !== data.page) return;
+        codeDown = view === null;
         JobPage = view;
-        shown = loaded;
+        if (view) shown = loaded;
       },
       (e: unknown) => {
         if (pending === data.page) failed = e instanceof Error ? e.message : String(e);
@@ -43,8 +46,12 @@
 {#if down}
   <section class="down" role="alert" aria-labelledby="down-title">
     <h1 id="down-title">Can't load this job</h1>
-    <p>Conveyor didn't answer. Check that it's running, then try again.</p>
-    <ErrorDetails detail={failed || null} />
+    {#if codeDown}
+      <p>This page didn't finish loading. Check your connection and try again, or reload the page.</p>
+    {:else}
+      <p>Conveyor didn't answer. Check that it's running, then try again.</p>
+      <ErrorDetails detail={failed || null} />
+    {/if}
     <button class="btn primary" type="button" on:click={() => refreshAll()}>Try again</button>
   </section>
 {:else if shown && JobPage}

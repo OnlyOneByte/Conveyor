@@ -13,7 +13,10 @@ const empty = { job: null, view: null, generator: null, printer: "", profile: ""
 export type JobPageData = Awaited<ReturnType<typeof page>>;
 
 export const load: PageLoad = async ({ params, fetch, parent }) => {
-  const view = import("./JobPage.svelte").then((m) => m.default);
+  const view = import("./JobPage.svelte").then(
+    (m) => m.default,
+    () => null,
+  );
   return signedIn((await parent()).auth)
     ? { page: page(params.id, fetch), view }
     : { page: Promise.resolve(empty), view };
