@@ -43,8 +43,8 @@ export const step: StepRunner = {
     const held = hold(page, stall);
     await page.route(stall, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
-      if (await held()) return settleRoute(route.abort("internetdisconnected"));
-      return settleRoute(route.fulfill({ status, json }));
+      if (await held()) return settleRoute(route.abort("internetdisconnected"), page);
+      return settleRoute(route.fulfill({ status, json }), page);
     });
   },
 };

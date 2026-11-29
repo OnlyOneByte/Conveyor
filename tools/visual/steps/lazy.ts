@@ -55,8 +55,9 @@ export const step: StepRunner = {
     const held = hold(page, step.lazy);
     for (const file of lazyChunks(root, step.lazy, step.from, step.spare))
       await page.route(`**/${file}`, async (route) => {
-        if (step.fail || (await held())) return settleRoute(route.abort("internetdisconnected"));
-        return settleRoute(route.continue());
+        if (step.fail || (await held()))
+          return settleRoute(route.abort("internetdisconnected"), page);
+        return settleRoute(route.continue(), page);
       });
     await page.reload({ waitUntil: "load" });
   },
