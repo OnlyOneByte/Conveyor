@@ -11,8 +11,8 @@ import {
   type SdcpPush,
   type SdcpRead,
 } from "./sdcp.js";
+import { wsPort } from "./settings.js";
 
-export const WS_PORT = Number(process.env.ELEGOO_WS_PORT ?? 3030);
 const COMMAND_TIMEOUT_MS = 15000;
 export const MAX_BAD_STATUS_FRAMES = 3;
 
@@ -38,7 +38,7 @@ interface SdcpCommand {
 
 export function printerEndpoint(address: string, ip?: string): string {
   const hostPort = hostPortOf(address);
-  const parsed = parseHostPort(hostPort, WS_PORT, hostPort === address ? undefined : address);
+  const parsed = parseHostPort(hostPort, wsPort(), hostPort === address ? undefined : address);
   if (parsed.kind === "invalid")
     throw new StageError("transport", `elegoo printer address ${parsed.reason}`);
   return formatHostPort(ip ?? parsed.host, parsed.port);

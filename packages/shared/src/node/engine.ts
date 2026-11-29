@@ -67,14 +67,30 @@ function openEngineLog(ctx: StageCtx, cmd: string, args: string[]): EngineLog {
   return { write, close };
 }
 
+export const ENGINE_TIMEOUT_ENV = "CONVEYOR_ENGINE_TIMEOUT_MS";
+export const DEFAULT_ENGINE_TIMEOUT_MS = 60 * 60 * 1000;
+export const MAX_ENGINE_TIMEOUT_MS = 2 ** 31 - 1;
+
+export function engineTimeoutMs(env: Record<string, string | undefined> = process.env): number {
+  const raw = env[ENGINE_TIMEOUT_ENV];
+  if (raw === undefined || raw.trim() === "") return DEFAULT_ENGINE_TIMEOUT_MS;
+  const ms = /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : Number.NaN;
+  if (ms >= 1 && ms <= MAX_ENGINE_TIMEOUT_MS) return ms;
+  throw new StageError(
+    "generator",
+    `${ENGINE_TIMEOUT_ENV} must be a whole number of milliseconds from 1 to ${MAX_ENGINE_TIMEOUT_MS}, got ${raw}`,
+  );
+}
+
 export async function runEngine(
   stage: Stage,
   cmd: string,
   args: string[],
   ctx: StageCtx,
+  timeoutMs = engineTimeoutMs(),
 ): Promise<EngineRun> {
   try {
-    return await spawnEngine(stage, cmd, args, ctx);
+    return await spawnEngine(stage, cmd, args, ctx, timeoutMs);
   } finally {
     ctx.checkLease?.();
   }
@@ -153,7 +169,13 @@ export async function settleGroupKills(boundMs = KILL_GRACE_MS): Promise<void> {
   clearTimeout(timer);
 }
 
-function spawnEngine(stage: Stage, cmd: string, args: string[], ctx: StageCtx): Promise<EngineRun> {
+function spawnEngine(
+  stage: Stage,
+  cmd: string,
+  args: string[],
+  ctx: StageCtx,
+  timeoutMs: number,
+): Promise<EngineRun> {
   return new Promise((resolve, reject) => {
     const log = openEngineLog(ctx, cmd, args);
     const child = spawn(cmd, args, { signal: ctx.signal, detached: true });
@@ -161,7 +183,13 @@ function spawnEngine(stage: Stage, cmd: string, args: string[], ctx: StageCtx): 
     const errText = new StringDecoder("utf8");
     let stderr = "";
     let failed = false;
+    let timedOut = false;
     let dropKillIfGone = () => {};
+    const timer = setTimeout(() => {
+      timedOut = true;
+      log.write(`[still running after ${timeoutMs} ms (${ENGINE_TIMEOUT_ENV}), stopping it]\n`);
+      dropKillIfGone = killGroup(child.pid, ctx);
+    }, timeoutMs);
     const keepStderr = (text: string) => {
       stderr = lastCodePoints(stderr + text, STDERR_KEEP_CHARS);
       log.write(text);
@@ -169,12 +197,14 @@ function spawnEngine(stage: Stage, cmd: string, args: string[], ctx: StageCtx): 
     child.stdout.on("data", (b: Buffer) => log.write(outText.write(b)));
     child.stderr.on("data", (b: Buffer) => keepStderr(errText.write(b)));
     child.on("error", (e) => {
-      if (ctx.signal.aborted) dropKillIfGone = killGroup(child.pid, ctx);
+      clearTimeout(timer);
+      if (ctx.signal.aborted && !timedOut) dropKillIfGone = killGroup(child.pid, ctx);
       failed = true;
       log.write(`[${e.message}]\n`);
       void log.close().then(() => reject(new StageError(stage, e.message, { cause: e })));
     });
     child.on("close", (code, signal) => {
+      clearTimeout(timer);
       dropKillIfGone();
       if (failed) return;
       log.write(outText.end());
@@ -183,12 +213,15 @@ function spawnEngine(stage: Stage, cmd: string, args: string[], ctx: StageCtx): 
       log.write(`[${how}]\n`);
       const tail = lastCodePoints(stderr, STDERR_TAIL_CHARS);
       const said = tail.trim() ? tail : `nothing on stderr, see ${ENGINE_LOG}`;
+      const stopped = `${cmd} ran longer than ${timeoutMs} ms (${ENGINE_TIMEOUT_ENV}) and was stopped`;
       void log
         .close()
         .then(() =>
-          code === 0
-            ? resolve({ stderr })
-            : reject(new StageError(stage, `${cmd} ${how}: ${said}`)),
+          timedOut
+            ? reject(new StageError(stage, `${stopped}; see ${ENGINE_LOG}`))
+            : code === 0
+              ? resolve({ stderr })
+              : reject(new StageError(stage, `${cmd} ${how}: ${said}`)),
         );
     });
   });

@@ -1,6 +1,7 @@
+import { checkPluginSettings } from "@conveyor/plugin-registry";
 import { queueMode, retentionDays } from "@conveyor/shared";
 import { openDb } from "@conveyor/shared/db";
-import { settleGroupKills } from "@conveyor/shared/node";
+import { engineTimeoutMs, settleGroupKills } from "@conveyor/shared/node";
 import { uploadSettings } from "@conveyor/shared/uploads";
 import { startHeartbeat } from "./heartbeat.js";
 import { logger } from "./logger.js";
@@ -26,6 +27,8 @@ async function stopAfter(stopHeartbeat: () => void, worker: { stop: () => Promis
 export async function startWorker(env: Record<string, string | undefined>): Promise<StartedWorker> {
   const mode = queueMode(env);
   retentionDays(env);
+  engineTimeoutMs(env);
+  checkPluginSettings(env);
   const db = openDb(env.DB_PATH);
   const dirs = {
     dataDir: env.DATA_DIR ?? "/data",

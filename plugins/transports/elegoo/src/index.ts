@@ -17,34 +17,30 @@ import {
   requirePrinterAddress,
   uploadSignal,
 } from "@conveyor/shared/node";
-import { z } from "zod";
 import { pruneLocalFiles } from "./prune.js";
 import { elegooStatusOnce, readinessOf } from "./ready.js";
 import { SDCP_CMD } from "./sdcp.js";
+import { statusTimeoutMs, wholeSetting, wsPort } from "./settings.js";
 import { printerEndpoint, SdcpRejectedError, sendCommand, streamStatus } from "./socket.js";
 
 const STUB = process.env.CONVEYOR_ENGINE_STUB === "1";
-const STATUS_IDLE_TIMEOUT_MS = Number(process.env.ELEGOO_STATUS_TIMEOUT_MS ?? 10 * 60 * 1000);
-
 export const START_TIMEOUT_ENV = "ELEGOO_START_TIMEOUT_MS";
 export const START_TIMEOUT_MS = 30_000;
 export const START_TIMEOUT_MAX_MS = 600_000;
-const PositiveMs = z
-  .string()
-  .trim()
-  .regex(/^\d+$/)
-  .transform(Number)
-  .pipe(z.number().min(1).max(START_TIMEOUT_MAX_MS));
 
-export function startTimeoutMs(env: Record<string, string | undefined> = process.env): number {
-  const raw = env[START_TIMEOUT_ENV];
-  if (raw === undefined || raw.trim() === "") return START_TIMEOUT_MS;
-  const parsed = PositiveMs.safeParse(raw);
-  if (parsed.success) return parsed.data;
-  throw new StageError(
-    "transport",
-    `${START_TIMEOUT_ENV} must be a whole number of milliseconds from 1 to ${START_TIMEOUT_MAX_MS}, got ${raw}`,
+export const startTimeoutMs = (env: Record<string, string | undefined> = process.env): number =>
+  wholeSetting(
+    env,
+    START_TIMEOUT_ENV,
+    START_TIMEOUT_MS,
+    [1, START_TIMEOUT_MAX_MS],
+    " of milliseconds",
   );
+
+export function checkElegooSettings(env: Record<string, string | undefined>): void {
+  startTimeoutMs(env);
+  statusTimeoutMs(env);
+  wsPort(env);
 }
 
 export async function startPrint(
@@ -128,7 +124,7 @@ export const elegoo: TransportPlugin = {
     const stream = {
       address: at,
       mainboardId: handle.deviceId ?? handle.printerId,
-      idleTimeoutMs: STATUS_IDLE_TIMEOUT_MS,
+      idleTimeoutMs: statusTimeoutMs(),
       filename: handle.ref,
       priorTask: handle.priorTask,
     };
