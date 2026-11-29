@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
+import { closeWithin } from "../../test/helpers/close-app.ts";
 import type { Timers } from "./upload-timer.js";
 import { registerUploadRoutes } from "./uploads.js";
 
@@ -14,11 +15,10 @@ const servers: FastifyInstance[] = [];
 const dirs: string[] = [];
 
 afterAll(async () => {
-  for (const server of servers) {
-    server.server.closeAllConnections();
-    await server.close();
-  }
+  const closed = await Promise.allSettled(servers.map((server) => closeWithin(server)));
   for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+  const failed = closed.find((result) => result.status === "rejected");
+  if (failed) throw failed.reason;
 });
 
 async function serve(idleMs: number, deadlineMs: number, timers?: Timers) {

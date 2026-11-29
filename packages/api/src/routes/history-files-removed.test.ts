@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbRecordJob, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerCatalogRoutes } from "./catalog.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-files-removed-"));
@@ -52,14 +53,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  app.server.closeAllConnections();
-  await app.close();
-  openDb().close();
-  for (const [key, value] of Object.entries(saved)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    openDb().close();
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 test("a job past the retention age whose folder is gone says its files were removed", async () => {

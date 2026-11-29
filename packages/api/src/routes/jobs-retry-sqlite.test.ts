@@ -8,6 +8,7 @@ import { enqueueJob } from "@conveyor/shared/queue";
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerJobRoutes } from "./jobs-sqlite.js";
 import { submitJobInTransaction } from "./submit.js";
 
@@ -31,11 +32,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await app.close();
-  db.close();
-  if (previousDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = previousDbPath;
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 function job(state: "queued" | "failed"): string {

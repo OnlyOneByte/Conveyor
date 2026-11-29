@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbUpsertProfile, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerCatalogRoutes } from "./catalog";
 import { countLiveJobs as countSqliteLiveJobs } from "./jobs-sqlite";
 
@@ -48,12 +49,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  app.server.closeAllConnections();
-  await app.close();
-  openDb().close();
-  if (previousDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = previousDbPath;
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    openDb().close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("GET /catalog/printers", () => {

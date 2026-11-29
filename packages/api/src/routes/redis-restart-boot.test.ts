@@ -7,6 +7,7 @@ import { JOB_QUEUE } from "@conveyor/shared";
 import { Redis } from "ioredis";
 import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
 import { type BootedApi, bootApi, job } from "../../test/helpers/booted-api.ts";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { closeQueue } from "../../test/helpers/close-queue.ts";
 import { SOCKET_TIMEOUT_MS } from "../queue.js";
 
@@ -101,10 +102,11 @@ describe.skipIf(!url)("the api on the Redis queue across Redis restarts", () => 
 
   afterAll(async () => {
     await api.stop();
-    await redis.close();
-    await admin.flushdb();
-    admin.disconnect();
-    rmSync(dir, { recursive: true, force: true });
+    await afterClosing(redis, async () => {
+      await admin.flushdb();
+      admin.disconnect();
+      rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   const submit = async () =>

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { openDb } from "@conveyor/shared/db";
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance } from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerCatalogRoutes } from "./catalog.js";
 import { countLiveJobs, registerJobRoutes } from "./jobs-sqlite.js";
 
@@ -28,11 +29,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await app.close();
-  db.close();
-  if (previousDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = previousDbPath;
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 const submit = (printerId: string) =>

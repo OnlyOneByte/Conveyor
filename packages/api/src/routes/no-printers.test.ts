@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbDeletePrinter, dbListPrinters, openDb } from "@conveyor/shared/db";
 import Fastify, { type FastifyInstance } from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { closeQueue } from "../../test/helpers/close-queue.ts";
 import { connection, jobQueue, redis } from "../queue.js";
 import { registerCatalogRoutes } from "./catalog.js";
@@ -38,13 +39,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    app.server.closeAllConnections();
-    await app.close();
-    mock.restore();
-    openDb(dbPath).close();
-    if (previousDbPath === undefined) delete process.env.DB_PATH;
-    else process.env.DB_PATH = previousDbPath;
-    rmSync(dir, { recursive: true, force: true });
+    await afterClosing(app, async () => {
+      mock.restore();
+      openDb(dbPath).close();
+      if (previousDbPath === undefined) delete process.env.DB_PATH;
+      else process.env.DB_PATH = previousDbPath;
+      rmSync(dir, { recursive: true, force: true });
+    });
   } finally {
     await closeQueue(process.env.REDIS_URL);
   }

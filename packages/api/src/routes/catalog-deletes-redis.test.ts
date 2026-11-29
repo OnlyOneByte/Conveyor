@@ -8,6 +8,7 @@ import { type Job, Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
 import { type BootedApi, bootApi } from "../../test/helpers/booted-api.ts";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 
 const url = process.env.REDIS_URL;
 if (!url && process.env.CI)
@@ -66,12 +67,13 @@ describe.skipIf(!url)(
     });
 
     afterAll(async () => {
-      await worker?.close();
-      await added?.remove();
-      await queue?.close();
-      for (const redis of connections) redis.disconnect();
-      await api?.stop();
-      rmSync(dir, { recursive: true, force: true });
+      await afterClosing(worker, async () => {
+        await added?.remove();
+        await queue?.close();
+        for (const redis of connections) redis.disconnect();
+        await api?.stop();
+        rmSync(dir, { recursive: true, force: true });
+      });
     });
 
     test("a waiting job and then a running job both block the delete, and a finished one does not", async () => {

@@ -8,6 +8,7 @@ import { openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
 import { Redis } from "ioredis";
 import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerErrorReplies } from "../error-replies.js";
 
 const url = process.env.REDIS_URL;
@@ -52,15 +53,16 @@ describe.skipIf(!url)("submitting a job while Redis stops answering", () => {
   });
 
   afterAll(async () => {
-    await app.close();
-    await queue.jobQueue.close();
-    queue.redis.disconnect();
-    queue.connection.disconnect();
-    admin.disconnect();
-    openDb().close();
-    if (previous === undefined) delete process.env.DB_PATH;
-    else process.env.DB_PATH = previous;
-    rmSync(dir, { recursive: true, force: true });
+    await afterClosing(app, async () => {
+      await queue.jobQueue.close();
+      queue.redis.disconnect();
+      queue.connection.disconnect();
+      admin.disconnect();
+      openDb().close();
+      if (previous === undefined) delete process.env.DB_PATH;
+      else process.env.DB_PATH = previous;
+      rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   test("answers 503 within the deadline, and the job that lands later is removed and flagged", async () => {

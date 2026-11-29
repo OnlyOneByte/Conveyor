@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "@conveyor/shared/db";
 import Fastify, { type FastifyInstance } from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { parseGeneratorParams } from "../validate.js";
 import { parseSubmission } from "./job-common.js";
 import { registerJobRoutes } from "./jobs-sqlite.js";
@@ -29,13 +30,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  app.server.closeAllConnections();
-  await app.close();
-  for (const [key, value] of Object.entries(previous)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 const rejection = (body: unknown) => {

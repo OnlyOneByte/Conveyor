@@ -6,6 +6,7 @@ import { dbGetJob, dbRecordJob, openDb } from "@conveyor/shared/db";
 import { enqueueJob } from "@conveyor/shared/queue";
 import Fastify from "fastify";
 import { z } from "zod";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerNeedsYouRoutes } from "./job-common.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-needs-you-"));
@@ -46,12 +47,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  app.server.closeAllConnections();
-  await app.close();
-  openDb().close();
-  if (previousDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = previousDbPath;
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    openDb().close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("the Needs-you list and dismissing a failure", () => {

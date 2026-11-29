@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
 import { stubPrinterDns } from "../../../shared/test/helpers/index.ts";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerCatalogRoutes } from "./catalog.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-catalog-pin-"));
@@ -21,12 +22,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  app.server.closeAllConnections();
-  await app.close();
-  openDb().close();
-  if (previousDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = previousDbPath;
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    openDb().close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 function listen(server: Server): Promise<number> {

@@ -8,6 +8,7 @@ import { holdPrinter, releasePrinterHold } from "@conveyor/shared/queue";
 import Fastify from "fastify";
 import { z } from "zod";
 import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 
 const url = process.env.REDIS_URL;
 if (!url && process.env.CI)
@@ -47,15 +48,15 @@ describe.skipIf(!url)("a held printer on the Redis queue", () => {
 
   afterAll(async () => {
     releasePrinterHold(openDb(), request.printerId);
-    app.server.closeAllConnections();
-    await app.close();
-    await queue.jobQueue.close();
-    queue.redis.disconnect();
-    queue.connection.disconnect();
-    openDb().close();
-    if (previous === undefined) delete process.env.DB_PATH;
-    else process.env.DB_PATH = previous;
-    rmSync(dir, { recursive: true, force: true });
+    await afterClosing(app, async () => {
+      await queue.jobQueue.close();
+      queue.redis.disconnect();
+      queue.connection.disconnect();
+      openDb().close();
+      if (previous === undefined) delete process.env.DB_PATH;
+      else process.env.DB_PATH = previous;
+      rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   const post = async (body: unknown): Promise<{ status: number; body: Answer }> => {

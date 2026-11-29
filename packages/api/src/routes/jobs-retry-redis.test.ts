@@ -7,6 +7,7 @@ import { dbRecordJob, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
 import { z } from "zod";
 import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 
 const url = process.env.REDIS_URL;
 if (!url && process.env.CI)
@@ -39,15 +40,15 @@ describe.skipIf(!url)("retrying a failed job on the Redis queue", () => {
 
   afterAll(async () => {
     for (const id of queued) await (await queue.jobQueue.getJob(id))?.remove();
-    app.server.closeAllConnections();
-    await app.close();
-    await queue.jobQueue.close();
-    queue.redis.disconnect();
-    queue.connection.disconnect();
-    openDb().close();
-    if (previous === undefined) delete process.env.DB_PATH;
-    else process.env.DB_PATH = previous;
-    rmSync(dir, { recursive: true, force: true });
+    await afterClosing(app, async () => {
+      await queue.jobQueue.close();
+      queue.redis.disconnect();
+      queue.connection.disconnect();
+      openDb().close();
+      if (previous === undefined) delete process.env.DB_PATH;
+      else process.env.DB_PATH = previous;
+      rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   const failedJob = () => {

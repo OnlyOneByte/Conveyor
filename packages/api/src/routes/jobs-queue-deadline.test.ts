@@ -7,6 +7,7 @@ import { jobSnapshotKey } from "@conveyor/shared";
 import { openDb } from "@conveyor/shared/db";
 import websocket from "@fastify/websocket";
 import Fastify from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { closeQueue } from "../../test/helpers/close-queue.ts";
 import { registerErrorReplies } from "../error-replies.js";
 import { connection, jobQueue, QUEUE_DEADLINE_MS, redis } from "../queue.js";
@@ -44,12 +45,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
   try {
-    await app.close();
-    mock.restore();
-    openDb().close();
-    if (previous === undefined) delete process.env.DB_PATH;
-    else process.env.DB_PATH = previous;
-    rmSync(dir, { recursive: true, force: true });
+    await afterClosing(app, async () => {
+      mock.restore();
+      openDb().close();
+      if (previous === undefined) delete process.env.DB_PATH;
+      else process.env.DB_PATH = previous;
+      rmSync(dir, { recursive: true, force: true });
+    });
   } finally {
     await closeQueue(process.env.REDIS_URL);
   }
