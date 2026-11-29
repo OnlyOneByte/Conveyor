@@ -1,18 +1,31 @@
 <script lang="ts">
   import type { Group } from "#lib/jobs-list.js";
+  import { rowKey } from "#lib/shortcuts.js";
   import JobRow from "./JobRow.svelte";
 
   export let groups: Group[];
   export let selected: string | undefined;
   export let pick: (id: string) => void;
 
+  let list: HTMLElement;
+
   const focus = (event: FocusEvent) => {
     const id = event.target instanceof HTMLElement ? event.target.dataset.id : undefined;
     if (id !== undefined) pick(id);
   };
+
+  const move = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const rows = [...list.querySelectorAll<HTMLElement>("[data-id]")];
+    const at = rows.findIndex((row) => row === document.activeElement);
+    const to = at < 0 ? null : rowKey(event.key, at, rows.length);
+    if (to === null) return;
+    event.preventDefault();
+    rows[to]?.focus();
+  };
 </script>
 
-<div class="list" role="presentation" on:focusin={focus}>
+<div class="list" role="presentation" bind:this={list} on:focusin={focus} on:keydown={move}>
   {#each groups as g (g.title)}
     <h2>{g.title} · {g.rows.length}</h2>
     <ul aria-label={g.title}>{#each g.rows as row (row.id)}<JobRow {row} selected={row.id === selected} />{/each}</ul>
