@@ -42,9 +42,15 @@ describe("keptCheck", () => {
   });
 
   test("checks again after a refusal, so WebGL that comes back later still draws", () => {
-    const { make } = browser([null, null, "webgl2"]);
+    const { seen, make } = browser([null, null, "webgl2"]);
     const check = keptCheck(make);
-    expect(check()).toBe(NO_WEBGL);
-    expect(check()).toBeNull();
+    expect([check(), seen.canvases]).toEqual([NO_WEBGL, 2]);
+    expect([check(), seen.canvases]).toEqual([null, 3]);
+  });
+
+  test("two refusals in a row are both reported, each from its own probe", () => {
+    const { seen, make } = browser([]);
+    const check = keptCheck(make);
+    expect([check(), check(), seen.canvases]).toEqual([NO_WEBGL, NO_WEBGL, 4]);
   });
 });

@@ -79,4 +79,23 @@ describe("Make's load", () => {
     await (await run(LOCKED, answering({}), "", counted)).catalog;
     expect(asked.count).toBe(1);
   });
+
+  test("Make's own load checks the browser for WebGL 2 before it preloads", async () => {
+    const real = Reflect.get(globalThis, "document");
+    const asked: string[] = [];
+    Reflect.set(globalThis, "document", {
+      createElement: () => ({
+        getContext: (kind: string) => {
+          asked.push(kind);
+          return kind === "webgl2" ? {} : null;
+        },
+      }),
+    });
+    try {
+      await (await run(OPEN, answering({}))).catalog;
+    } finally {
+      Reflect.set(globalThis, "document", real);
+    }
+    expect(asked).toEqual(["webgl2"]);
+  });
 });
