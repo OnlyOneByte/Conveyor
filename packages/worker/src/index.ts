@@ -27,6 +27,7 @@ import { z } from "zod";
 import { type HoldWaitDeps, waitOutHold } from "./hold-wait.js";
 import { readJobPayload } from "./job-payload.js";
 import { jobLog, logger } from "./logger.js";
+import { workerConcurrency } from "./mode.js";
 import { runJob, type TerminalRecord } from "./pipeline.js";
 import { filesToKeep, printerKeepFiles } from "./printer-files.js";
 import { printerLock, redisLockStore } from "./printer-lock.js";
@@ -117,6 +118,7 @@ export function startRedisWorker(
   env: Record<string, string | undefined>,
   deps: RedisWorkerDeps = defaultDeps,
 ): RedisWorker {
+  const concurrency = workerConcurrency(env);
   const url = env.REDIS_URL ?? "redis://redis:6379";
   const dataDir = env.DATA_DIR ?? "/data";
   const db = () => openDb(env.DB_PATH);
@@ -210,7 +212,7 @@ export function startRedisWorker(
     new Worker<unknown>(deps.queue, handle, {
       ...WORKER_OPTIONS,
       connection,
-      concurrency: Number(env.WORKER_CONCURRENCY ?? 2),
+      concurrency,
     }),
     "worker",
   );

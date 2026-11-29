@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { testCtx } from "../../test/helpers/index.ts";
@@ -68,6 +68,28 @@ describe("an engine that hangs", () => {
         stderr: "ok\n",
       });
     } finally {
+      ctx.cleanup();
+    }
+  });
+
+  test("an engine that exits on its own clears its timer, whether it passed or failed", async () => {
+    const BOUND = 987_654;
+    const set = spyOn(globalThis, "setTimeout");
+    const cleared = spyOn(globalThis, "clearTimeout");
+    const ctx = testCtx();
+    try {
+      for (const script of ["exit 0", "exit 3"]) {
+        set.mockClear();
+        cleared.mockClear();
+        await runEngine("slicer", "sh", ["-c", script], ctx, BOUND).catch(() => undefined);
+        const armed = set.mock.calls.findIndex((call) => call[1] === BOUND);
+        expect(armed).toBeGreaterThanOrEqual(0);
+        const timer = set.mock.results[armed]?.value;
+        expect(cleared.mock.calls.some((call) => call[0] === timer)).toBe(true);
+      }
+    } finally {
+      set.mockRestore();
+      cleared.mockRestore();
       ctx.cleanup();
     }
   });
