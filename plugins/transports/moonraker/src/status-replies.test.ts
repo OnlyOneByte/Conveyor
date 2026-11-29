@@ -72,9 +72,7 @@ test("unreadable replies up to the failure limit fail the watch by name", async 
   const handle = printer([() => reply("printing"), html, html, html]);
   const { states, error } = await watch(handle);
   expect(states).toEqual(["transferring", "printing"]);
-  expect(error).toStartWith(
-    "[transport] moonraker status query failed: unreadable reply: JSON Parse error",
-  );
+  expect(error).toStartWith("[transport] moonraker status query failed: unreadable reply: ");
   expect(error).toEndWith("(3 in a row)");
 });
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type PrinterTarget, PrintNotStartedError, type StageCtx } from "@conveyor/shared";
 import { elegoo } from "./index";
-import { uploadRefusal } from "./upload";
+import { uploadGcode, uploadRefusal } from "./upload";
 
 const REFUSED = {
   code: "111111",
@@ -100,4 +100,47 @@ test("the reply is read for a refusal only when it says so", () => {
   expect(
     uploadRefusal({ code: "100001", messages: [{ message: "a" }, {}, { message: "b" }] }),
   ).toBe("elegoo upload refused by the printer (code 100001): a; b");
+});
+
+test("success decides when present; the code is read only when success is missing", () => {
+  for (const code of ["OK", 200, "SUCCESS", "000000"])
+    expect(uploadRefusal({ success: true, code })).toBeUndefined();
+  expect(uploadRefusal({ success: false, code: "000000" })).toBe(
+    "elegoo upload refused by the printer (code 000000)",
+  );
+  expect(uploadRefusal({ code: "000000" })).toBeUndefined();
+  expect(uploadRefusal({ code: "OK" })).toBe("elegoo upload refused by the printer (code OK)");
+});
+
+test("a 2xx reply whose body stalls is given up on after the reply bound, not the upload timeout", async () => {
+  const stalled = () =>
+    new Response(
+      new ReadableStream({
+        start: (body) => body.enqueue(new TextEncoder().encode('{"success":')),
+      }),
+    );
+  const { address } = printer(stalled);
+  dir = mkdtempSync(join(tmpdir(), "conveyor-elegoo-reply-"));
+  const path = join(dir, "a.gcode");
+  writeFileSync(path, "G28\n");
+  const ctx: StageCtx = {
+    jobId: "job-stall",
+    workDir: dir,
+    signal: new AbortController().signal,
+    report: () => {},
+    log: () => {},
+  };
+  let bound: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<string>((resolve) => {
+    bound = setTimeout(() => resolve("still waiting on the reply after 2000 ms"), 2_000);
+  });
+  const outcome = await Promise.race([
+    uploadGcode(address, path, "a.gcode", ctx, 100).then(
+      () => "accepted",
+      (e: unknown) => `threw: ${e instanceof Error ? e.message : String(e)}`,
+    ),
+    late,
+  ]);
+  clearTimeout(bound);
+  expect(outcome).toBe("accepted");
 });

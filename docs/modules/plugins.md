@@ -357,10 +357,12 @@ under-specified and resin and FDM firmware differ, so confirm it first:
 1. Upload: the plugin sends `POST http://<ip>:3030/uploadFile/upload` (`ELEGOO_WS_PORT`, multipart field
    `File`). Send a file with ElegooLink or the printer's web UI while capturing the traffic (Wireshark or
    browser devtools), note the URL, method, field name and whether it chunks, and adjust `uploadGcode()` in
-   `src/upload.ts` to match. A 2xx reply is read as JSON: `success: false`, or a `code` other than
-   `000000` (or 0), refuses the upload with `PrintNotStartedError` "elegoo upload refused by the printer
-   (code <code>): <messages>", so no `START_PRINT` is sent. A reply that isn't JSON, or has neither field,
-   is taken as success, since the route isn't verified on every firmware.
+   `src/upload.ts` to match. A 2xx reply is read as JSON. When it has `success`, that decides:
+   `success: false` refuses, whatever the `code`. Only when `success` is missing does a `code` other than
+   `000000` (or 0) refuse. A refusal is a `PrintNotStartedError` "elegoo upload refused by the printer
+   (code <code>): <messages>", so no `START_PRINT` is sent. A reply that isn't JSON, has neither field, or
+   whose body doesn't finish within `REPLY_READ_MS` (5 s) is taken as success, since the route isn't
+   verified on every firmware.
 2. Start: check whether `START_PRINT` (`Cmd 128`) takes `{ Filename, StartLayer }`, as sent today, or a path
    or token the upload returns.
 3. Mainboard id: read the printer's `MainboardID` from its screen or ElegooLink. If it differs from the
