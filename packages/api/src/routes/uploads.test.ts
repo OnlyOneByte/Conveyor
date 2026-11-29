@@ -5,6 +5,7 @@ import { join } from "node:path";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
 import { z } from "zod";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerErrorReplies } from "../error-replies.js";
 import { registerUploadRoutes, store, type Write } from "./uploads.js";
 
@@ -24,9 +25,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  app.server.closeAllConnections();
-  await app.close();
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 const ASCII = "solid bin\nfacet normal 0 0 1\nendfacet\nendsolid bin\n";
@@ -208,9 +209,9 @@ describe("POST /uploads when the write fails partway", () => {
   });
 
   afterAll(async () => {
-    app.server.closeAllConnections();
-    await app.close();
-    rmSync(full, { recursive: true, force: true });
+    await afterClosing(app, async () => {
+      rmSync(full, { recursive: true, force: true });
+    });
   });
 
   test("is a 500 and leaves no partial file in the uploads folder", async () => {

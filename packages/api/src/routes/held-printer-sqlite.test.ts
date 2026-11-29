@@ -7,6 +7,7 @@ import { openDb } from "@conveyor/shared/db";
 import { enqueueJob, holdPrinter, releasePrinterHold } from "@conveyor/shared/queue";
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance } from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerJobRoutes } from "./jobs-sqlite.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-api-held-"));
@@ -28,11 +29,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await app.close();
-  db.close();
-  if (previousDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = previousDbPath;
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 const hold = () =>

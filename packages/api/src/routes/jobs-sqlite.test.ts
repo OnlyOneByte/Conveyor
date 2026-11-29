@@ -7,6 +7,7 @@ import { openDb } from "@conveyor/shared/db";
 import { claimJob, enqueueJob, type Lease, writeStatus } from "@conveyor/shared/queue";
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance } from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerCatalogRoutes } from "./catalog.js";
 import { countLiveJobs as countSqliteLiveJobs, registerJobRoutes } from "./jobs-sqlite.js";
 
@@ -34,12 +35,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  app.server.closeAllConnections();
-  await app.close();
-  db.close();
-  if (previousDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = previousDbPath;
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    db.close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 function queued(): string {

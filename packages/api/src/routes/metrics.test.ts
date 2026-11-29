@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbRecordJob, dbWriteWorkerHeartbeat, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { METRICS_CONTENT_TYPE, registerMetricsRoutes } from "./metrics.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-metrics-"));
@@ -52,10 +53,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  app.server.closeAllConnections();
-  await app.close();
-  db.close();
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 test("GET /metrics serves counts, live jobs, fresh workers and stage timings", async () => {

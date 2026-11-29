@@ -10,6 +10,7 @@ import Fastify from "fastify";
 import { Redis } from "ioredis";
 import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
 import { type BootedApi, bootApi, job } from "../../test/helpers/booted-api.ts";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { createStatusHub } from "../status-hub.js";
 import { registerJobStream } from "./job-stream.js";
 
@@ -136,10 +137,11 @@ describe.skipIf(!url)("the Redis job routes' stream wiring", () => {
 
   afterAll(async () => {
     for (const id of posted) await (await queue.getJob(id))?.remove();
-    await queue.close();
-    redis.disconnect();
-    await api?.stop();
-    rmSync(dir, { recursive: true, force: true });
+    await afterClosing(queue, async () => {
+      redis.disconnect();
+      await api?.stop();
+      rmSync(dir, { recursive: true, force: true });
+    });
   });
 
   const open = (jobId: string) =>

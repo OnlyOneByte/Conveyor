@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import multipart from "@fastify/multipart";
 import Fastify, { type FastifyInstance } from "fastify";
+import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerUploadRoutes, streamTo, type Write } from "./uploads.js";
 import { FOLDER_FULL } from "./uploads-folder.js";
 
@@ -14,10 +15,10 @@ let app: FastifyInstance | undefined;
 let dir = "";
 
 afterEach(async () => {
-  app?.server.closeAllConnections();
-  await app?.close();
-  app = undefined;
-  rmSync(dir, { recursive: true, force: true });
+  await afterClosing(app, async () => {
+    app = undefined;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 async function serve(folderMaxBytes: number | undefined, write: Write = streamTo) {
