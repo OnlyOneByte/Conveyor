@@ -317,7 +317,7 @@ To move an install that already generated a key, paste the contents of `./data/s
 
 Upgrade the api and the worker together; `docker compose up -d --build` does both. An older worker cannot read encrypted credentials, and an older api writes plaintext that the new worker refuses.
 
-A local `--build` reuses Docker's build cache, including the api's, worker's and web's OS-package layers from your last build. To pick up Debian's security fixes since then, rebuild those layers with `docker compose build --build-arg OS_REFRESH="$(scripts/os-refresh-key.sh)"` from the checkout, then `docker compose up -d`. The key changes each time Debian publishes a security fix, so this picks up a fix released earlier the same day.
+A local `--build` reuses Docker's build cache, including the api's, worker's and web's OS-package layers from your last build. To pick up Debian's security fixes since then, rebuild those layers with `docker compose build --build-arg OS_REFRESH="$(scripts/os-refresh-key.sh)"` from the checkout, then `docker compose up -d`. The key changes only when Debian's package lists for the images' suites change. A fix released earlier the same day rebuilds those layers, and with nothing new the cached ones are kept.
 
 Older images cannot read the encrypted column either: the printer list answers `500`. To go back to a version from before encryption, stop the stack, run the same `sqlite3` command as for a lost key, start the older images, and enter each printer's credentials again. Restoring a `conveyor.db` backup taken before the upgrade works too.
 
