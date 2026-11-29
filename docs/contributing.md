@@ -259,6 +259,33 @@ Changes to the rules themselves, the checkers, CI and the compiler and linter co
 change in their own PR and need a second, independent review; the list and the gate are in
 [AGENTS.md §12](../AGENTS.md#12-guardrail-paths).
 
+### Settings drift
+
+`scripts/checks/env-settings.test.ts` runs in `bun test`. It keeps the settings the API and worker read in step with
+`docs/self-hosting.md`, `.env.example` and `docker-compose.yml`.
+
+- **What it finds:** in the non-test sources of `packages/api`, `packages/worker`, `packages/shared` and `plugins/*/*`:
+  - `env.NAME` and `env["NAME"]`, on `env` or `process.env`;
+  - destructured reads (`const { NAME } = process.env`);
+  - `env[ID]` where the same file sets `ID = "NAME"`;
+  - any `X_ENV = "NAME"` constant;
+  - a quoted name with a setting prefix (`CONVEYOR_`, `ELEGOO_`, `MOONRAKER_`, `PRINTER_`, `UPLOAD_`, `MAX_UPLOAD_`, `WORKER_`).
+- **Who reads it:**
+  - A read under `packages/api` belongs to the api, and a read under `packages/worker` or `plugins` to the worker.
+  - A name read in `packages/shared` must be listed in the test's `SHARED_READERS`, with the services that use it.
+- **What it requires:**
+  - Each setting has a row in the settings table and a line in `.env.example`.
+  - Each service that reads a setting gets it in its own Compose `environment:`, and no service gets a setting it doesn't read.
+  - Every exception is listed with a reason: internal paths, docs-only, fixed in Compose, or not read by code.
+  - A documented or listed name the code no longer reads fails, and so does an exception for one.
+- **What it can't see:**
+  - A name built at run time (concatenation, a template string).
+  - A name passed through a variable other than a local `ID = "NAME"` or an `X_ENV` constant, or an unprefixed name passed straight to a helper.
+  - The three generic parsers in `GENERIC_PARSERS` read `env[name]` with the name as a parameter. They're allowed because their callers pass names the scan counts, but a caller passing something else goes unseen.
+  - Reads in `packages/web`, `scripts` or `tools`.
+  - A quoted, prefixed string that isn't a setting counts as one. That's a false alarm rather than a miss.
+- **On failure:** any other `env[...]` the scan can't name fails the test. Name the setting in a constant, or add the file to `GENERIC_PARSERS` with a reason.
+
 ### Dependency audit
 
 The `audit` CI job runs `bun audit --audit-level=high`, which reads `bun.lock` and fails on any high or critical
