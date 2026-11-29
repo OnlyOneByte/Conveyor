@@ -27,6 +27,7 @@ import { z } from "zod";
 import { type HoldWaitDeps, waitOutHold } from "./hold-wait.js";
 import { readJobPayload } from "./job-payload.js";
 import { jobLog, logger } from "./logger.js";
+import { workerConcurrency } from "./mode.js";
 import { runJob, type TerminalRecord } from "./pipeline.js";
 import { filesToKeep, printerKeepFiles } from "./printer-files.js";
 import { printerLock, redisLockStore } from "./printer-lock.js";
@@ -210,7 +211,7 @@ export function startRedisWorker(
     new Worker<unknown>(deps.queue, handle, {
       ...WORKER_OPTIONS,
       connection,
-      concurrency: Number(env.WORKER_CONCURRENCY ?? 2),
+      concurrency: workerConcurrency(env),
     }),
     "worker",
   );
