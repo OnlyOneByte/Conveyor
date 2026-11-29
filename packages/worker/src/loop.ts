@@ -151,7 +151,8 @@ export function startQueueWorker(o: QueueWorkerOptions): QueueWorker {
     try {
       if (!workDir) return await failAtSetup(refusedJobId(jobId));
       const setUp = await prepareFolder(workDir, claimed.resumed);
-      if (setUp) return await failAtSetup(setUp);
+      if (setUp && !claimed.resumed) return await failAtSetup(setUp);
+      if (setUp) o.base.log(`job ${jobId}: ${setUp}; resuming anyway`);
       const log = o.base.logFor?.(jobId) ?? o.base.log;
       const deps: PipelineDeps = { ...o.base, ...q.deps, log };
       if (deps.queue) deps.queue = track(job, deps.queue);
