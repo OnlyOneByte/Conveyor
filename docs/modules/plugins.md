@@ -60,7 +60,8 @@ style of magnet hole instead of none. Both flags `false` is valid and gives a ho
 
 ## Slicers
 
-Each slicer advertises bundled read-only defaults under `/profiles`. Runtime profiles are resolved from SQLite
+The bundled read-only default profiles live under `/profiles` and are seeded into SQLite from
+`DEFAULT_PROFILES`; a slicer declares no profile list. Runtime profiles are resolved from SQLite
 by the worker and passed to `slice()` as a `ProfileRef`, so they need not be listed in the plugin.
 
 ### Orca (`plugins/slicers/orca`)
@@ -183,7 +184,8 @@ dropped. Two guards apply to every upload:
   first extrusion.
 - Cancel: `status(handle, signal, printer)` passes the signal to every poll and to the sleep between polls.
   Each poll gives up after `MOONRAKER_STATUS_TIMEOUT_MS` (default 30000), so a hung request can't hold the job.
-  A failed poll (a timeout, a refused connection, an error reply, or a 2xx reply whose body is unreadable,
+  A failed poll (a timeout, a refused connection, an error reply, a printer name that doesn't resolve, or a
+  2xx reply whose body is unreadable,
   stalls past the timeout or doesn't match the query's shape) is retried after the usual wait; once
   `MOONRAKER_STATUS_FAILURES` (default 5) fail in a row, the stage fails with `moonraker status query failed:
   <last error> (<n> in a row)`. A good poll resets the count. Both settings must be whole numbers above 0.
@@ -198,7 +200,7 @@ dropped. Two guards apply to every upload:
   - **Anything but idle refuses the upload,** and so does a check that fails or times out: it fails closed. The
     job fails at the transport stage with `PrintNotStartedError`, so a later cancel never sends a stop to the
     other print. The job page says "The printer is busy with another print.", "The printer reports an error.",
-    or "Conveyor couldn't check that the printer is free, so it didn't send the job." (`web/src/lib/job-failure.ts`).
+    or "Conveyor couldn't check that the printer is free, so it didn't send the job." (`packages/web/src/lib/job-failure.ts`).
 - Both transports upload the g-code to the printer as `conveyor-<jobId>.gcode` (`printerFileName` in
   `@conveyor/shared`) and start that name, so two jobs sent to one printer never overwrite each other's file.
   The handle's `ref` is that name.
@@ -216,7 +218,8 @@ dropped. Two guards apply to every upload:
   `moonraker gave no answer to print start within <n> ms`; the printer may still have started, so check it.
 - Every upload, status poll and cancel first checks the printer's host against the address rule in
   [docs/self-hosting.md](../self-hosting.md#printer-addresses), resolving names each time. Elegoo checks before
-  its upload, before `START_PRINT`, before opening the status socket and before `STOP_PRINT`.
+  its upload, before `START_PRINT`, before opening the status socket (once per `status()` call: a reconnect reuses the address checked then) and
+  before `STOP_PRINT`.
   `cancel()` posts `/printer/print/cancel` with a 15 s timeout. When the worker aborts its signal, it sends no request
   if the name lookup is still running, and aborts the one in flight. `submit()` checks the signal between the upload
   and the start request, and throws `PrintNotStartedError` when it was cancelled first.
@@ -243,7 +246,7 @@ SDCP (Smart Device Control Protocol), written from the
   the command with `elegoo printer address <reason>` before a socket opens.
 - Control: WebSocket `ws://<ip>:3030/websocket` (`ELEGOO_WS_PORT`), JSON request/response plus pushed status
   topics. A request carries `From: 0` (local PC/app) and `TimeStamp` in wall-clock seconds. The
-  clock is read through `nowMs()` when a command is sent, so nothing reads the clock at import time and the
+  clock is read when a command is sent (`nowMs()` in `socket.ts`, `Date.now()` in `stream.ts` and `ready.ts`), so nothing reads the clock at import time and the
   import graph stays pure. Each command waits
   up to 15 s for its ack, except `START_PRINT`, which waits `ELEGOO_START_TIMEOUT_MS` (default 30000, decimal digits from 1 to 600000). Frames for other requests are skipped, unreadable ones included; an unreadable reply naming this request rejects the command.
   The status stream tolerates up to `MAX_BAD_STATUS_FRAMES - 1` (2) unreadable frames since the last readable
@@ -324,7 +327,7 @@ SDCP (Smart Device Control Protocol), written from the
   `mainboardId`. It resolves only on a matching ack with `Ack 0`. A non-zero ack, a socket close before the
   ack, an error or the 15 s timeout rejects it. Once the worker aborts its signal, it opens no socket and sends no
   `STOP_PRINT`, and a socket still connecting is closed. `handleFor()` builds the same handle for an interrupted
-  `submit()`. The socket, ack and status-stream code lives in `src/socket.ts`.
+  `submit()`. The socket and ack code lives in `src/socket.ts`; the status stream, with its reconnect, is in `src/stream.ts`.
 
 Status mapping from a pushed `sdcp/status/<id>` frame. `Status` is read from the top level of the frame, as the
 spec shows it, or from `Data.Status`, as the fixtures carry it. The `PrintInfo` numbers accept a number or a

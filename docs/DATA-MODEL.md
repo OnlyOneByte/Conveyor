@@ -212,7 +212,7 @@ jobs (history pages, and counts over a time window; `dbListJobs`, and `dbCountJo
 
 | Moment | Redis | SQLite | FS |
 |---|---|---|---|
-| submit | enqueue (no snapshot until the worker publishes `generating`) | — | — |
+| submit | enqueue (no snapshot until the worker publishes `generating`, or `queued` with the hold message while its printer is held) | — | — |
 | generating/slicing/transferring/printing | snapshot + publish each transition | — | mkdir `/data/<id>` when the worker picks the job up; write `model.stl`, `model.gcode`, `engine.log` |
 | terminal (done/failed/canceled) | final snapshot (expires in 7 days) | **insert/append `jobs` row** | failed: everything but `engine.log` removed at settle; canceled: folder removed at settle; done and failed: what is left stays until the retention reaper removes the folder |
 | operator edits printer/profile | — | upsert | — |
@@ -253,8 +253,8 @@ both the database and the key.
 
 ## Retention
 
-- Artifacts: a failed or canceled job's directory is removed when it settles (`worker/src/settle.ts`). A
-  done job's `/data/<id>/` is kept for its downloads until the worker's retention reaper
+- Artifacts: a canceled job's directory is removed when it settles, and a failed job's is emptied except for
+  `engine.log` (`worker/src/settle.ts`). A done job's `/data/<id>/`, and what a failed job kept, is kept for its downloads until the worker's retention reaper
   (`worker/src/retention.ts`) removes it, `CONVEYOR_RETENTION_DAYS` (default 30) after the job's `jobs` row
   last changed, or after that long from the first retention run (`meta` key `retention:started_at`),
   whichever is later, so an upgrade removes nothing at once. Ages are measured against a reaper clock

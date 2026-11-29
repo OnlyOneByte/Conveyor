@@ -29,11 +29,12 @@ through the `API` base in `lib/api.ts`, and every other path is a page. Two vari
 
 ## Before you push
 
-These are the commands CI runs, grouped by the check that runs them (`lint`, `format`, `typecheck`, `bundle`,
-`test`, `no-comments`, `file-size`).
+These are the commands CI runs, grouped by the check that runs them (`lint`, `format`, `audit`, `typecheck`,
+`bundle`, `test`, `no-comments`, `file-size`).
 
 ```bash
-bun run lint && bun scripts/checks/redis-pins.ts && bun run check:casts
+bun run lint && bun scripts/checks/redis-pins.ts && bun scripts/checks/bun-version.ts && bun run check:casts
+bun audit --audit-level=high
 bun run format:check
 bun run typecheck
 (cd packages/web && bunx svelte-kit sync && bunx svelte-check && bunx tsc -p src/service-worker/tsconfig.json --noEmit && bunx vite build)
@@ -109,7 +110,7 @@ a single line-coverage percent, so PRs that move different packages never touch 
 `check:coverage` says a package is 0.5 or more above the committed baseline, you raised coverage: run
 `bun run check:coverage:update` and commit the files it names; it rewrites only packages whose floor rose. If
 it says `dropped below base`, add the tests that cover what you changed. On a run on `main` (only a `push`, the
-weekly `schedule` or a manual `workflow_dispatch`; every other event, and every other ref, still fails), a rise is a `::warning::` instead: two PRs that
+daily `schedule` or a manual `workflow_dispatch`; every other event, and every other ref, still fails), a rise is a `::warning::` instead: two PRs that
 each stay within half a point can add up to more once both land, and that is coverage going up, not a
 failure. A pull request still fails on the rise, so the next one to run commits the higher floor with
 `check:coverage:update`. A drop, a lowered baseline or a baseline above what is measured still fails on

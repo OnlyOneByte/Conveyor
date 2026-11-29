@@ -25,7 +25,7 @@ Every doc page is linked from here. Code carries no comments, so the why lives i
 | [modules/shared.md](modules/shared.md) | `packages/shared`: the why behind its types, validation and SQLite store |
 | [modules/api.md](modules/api.md) | `packages/api`: auth, catalog, profile files, artifacts, uploads, probe |
 | [modules/worker.md](modules/worker.md) | `packages/worker`: the worker image's engines, profile materialization and status bus |
-| [modules/web.md](modules/web.md) | `packages/web`: the SvelteKit app's Make, Jobs and Printers pages and the belt, one section per file |
+| [modules/web.md](modules/web.md) | `packages/web`: the SvelteKit app's Make, Jobs, Printers and Settings pages and the belt, one section per file |
 | [archive/M1-WORKER-ENGINES.md](archive/M1-WORKER-ENGINES.md) | Historical: the M1 worker-engine verification log (2026-06-30), kept for reference |
 | [archive/M2-TRANSPORTS.md](archive/M2-TRANSPORTS.md) | Historical: the M2 transport notes (2026-06-29); the runbooks now live in modules/plugins.md |
 | [archive/ui-mockup.html](archive/ui-mockup.html) | Historical: the pre-M4 UI mockup, kept for reference. It links to an Admin screen for preset uploads, which never shipped |

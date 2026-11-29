@@ -13,7 +13,7 @@ Their `inherits` parents (`fdm_creality_common`, `fdm_process_creality_common`,
 
 ## Why this family
 
-Verified 2026-06-30 in the worker base image (`oven/bun:1.3.14-debian`, aarch64):
+Verified 2026-06-30 in the worker base image of the time (`oven/bun:1.3.14-debian`, aarch64):
 
 ```
 orca-slicer --datadir <vendor-tree> \
@@ -37,8 +37,8 @@ add a `Profile` row in `packages/shared/src/db/seed.ts` (or in Settings). Its
 ## Editing the JSON in-app
 
 You can also tweak these three documents directly in the app (Settings → the profile
-row → **Edit JSON**) without re-exporting. The edit is stored in the database and
-overrides the bundled file above until you **Reset**. When you edit, *you* own the
+row → **Edit**) without re-exporting. The edit is stored in the database and
+overrides the bundled file above until you choose **Reset to original**. When you edit, *you* own the
 correctness the GUI would otherwise guarantee:
 
 - **`inherits`** — leaf presets inherit vendor system parents resolved at slice time

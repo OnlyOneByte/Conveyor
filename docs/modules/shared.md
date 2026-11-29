@@ -292,7 +292,7 @@ What the lists leave out and how to regenerate them are in [../SLICER-PROFILES.m
 
 Server-only helpers, kept off the main entry so the web bundle never pulls in `node:` modules:
 
-- `runEngine(stage, cmd, args, ctx)` spawns an engine with the job's `AbortSignal`, in its own process group
+- `runEngine(stage, cmd, args, ctx, timeoutMs?)` spawns an engine with the job's `AbortSignal`, in its own process group
   (`detached`). An abort sends `SIGTERM` to that whole group, then `SIGKILL` after `KILL_GRACE_MS` (2 s), so
   a wrapped engine (Orca under `xvfb-run`) stops too, not only the direct child, and `xvfb-run` gets time to
   remove its display lock. A worker killed hard (`SIGKILL`, a crash) outside Compose can leave its engine
@@ -307,7 +307,12 @@ Server-only helpers, kept off the main entry so the web bundle never pulls in `n
   produced nothing. Each run also appends to `<workDir>/engine.log` (`ENGINE_LOG`): the command line, stdout
   and stderr as they arrive, and `[exited <code>]`, `[killed by <signal>]` or the spawn error. The cap is for the job's whole file: each run starts with the room `ENGINE_LOG_MAX_BYTES` (4 MiB)
   leaves after what is already there, and the file stops with a `[engine log cut off …]` line. A log that
-  can't be written never fails the run; its stream error is reported once through `ctx.log`.
+  can't be written never fails the run; its stream error is reported once through `ctx.log`. Each run has a
+  wall-clock limit, `timeoutMs`, which defaults to `engineTimeoutMs()`: `CONVEYOR_ENGINE_TIMEOUT_MS`, whole
+  milliseconds from 1 to 2147483647, default 3600000 (1 hour); any other value throws, and the worker checks it
+  at start. When the limit passes, the run writes `[still running after <ms> ms (CONVEYOR_ENGINE_TIMEOUT_MS),
+  stopping it]` to `engine.log`, stops the process group the way an abort does, and rejects with `<cmd> ran
+  longer than <ms> ms (CONVEYOR_ENGINE_TIMEOUT_MS) and was stopped; see engine.log`.
 - `requireOutput(stage, path, missing, stderr)` throws a `StageError` for `stage` when `path` is not a file or
   is empty. The reason is `missing`, then ` (the file is empty)` for an empty file, then `: ` and the last 500
   code points of the trimmed stderr when there is any. The cap lives here rather than in each caller, so any
@@ -640,11 +645,15 @@ A job's live status is its `jobs` row plus an append-only log in `job_events`. E
 
   A refused write appends nothing. Without these rules one worker bug could start a second upload to a busy
   printer, or hide an unknown submit from the reaper (#134).
-- `appendEvent` is shared by every write that changes a job's state outside `writeStatus`:
+- `appendEvent` is shared by every write that changes a job's state, `writeStatus` included:
   - `enqueueJob` records the first `queued` event;
-  - `claimJob` records `generating` for a queued job (a resumed orphan keeps its state and records nothing);
-  - `releaseLease` and the reaper record `queued` on a requeue;
-  - the reaper records `failed`, with its error.
+  - `claimJob` records `generating` for a queued job (a resumed orphan keeps its state and records nothing), or
+    `failed` for a job whose params don't parse;
+  - `releaseLease` and the reaper record `queued` on a requeue, or `canceled` for a job that was never submitted
+    and has a cancel request;
+  - the reaper records `failed`, with its error;
+  - `takePrinterSlot` records `transferring`; `requestCancel` and `settleCancel` record `canceled` (or `failed`);
+    `failResume` records `failed`.
 
   A requeue also clears `stage`, `progress` and `message`, so a snapshot read after it matches the `queued`
   event a live tail just delivered.
