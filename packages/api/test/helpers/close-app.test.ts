@@ -48,6 +48,23 @@ test("a close that finishes drops the open connections first, then the folder go
   expect([order, existsSync(dir)]).toEqual([["drop", "close", "cleanup"], false]);
 });
 
+test("a close that stalls and a cleanup that throws are both reported", async () => {
+  const { closable } = app(() => new Promise(() => {}));
+  const error = await afterClosing(
+    closable,
+    () => {
+      throw new Error("folder is busy");
+    },
+    50,
+  ).then(
+    () => undefined,
+    (thrown: unknown) => thrown,
+  );
+  expect(error).toBeInstanceOf(AggregateError);
+  const messages = error instanceof AggregateError ? error.errors.map((e) => String(e)) : [];
+  expect(messages).toEqual(["Error: close() didn't finish within 50 ms", "Error: folder is busy"]);
+});
+
 test("with no app to close, the teardown only cleans up", async () => {
   const dir = folder();
   await afterClosing(undefined, remove(dir));
