@@ -36,7 +36,10 @@ Engine verification details: [archive/M1-WORKER-ENGINES.md](../archive/M1-WORKER
 
 `main.ts` is the image's entry point. It picks the queue with `queueMode` from `@conveyor/shared`, which reads
 `CONVEYOR_QUEUE` (`redis`, the default, or `sqlite`), logs it, and starts `startRedisWorker` (`index.ts`, BullMQ) or `startSqliteWorker`. That work is `startWorker(env)`, which tests call in process; only the image's run of the file exits on an error and installs the signal handlers. Anything else exits with
-code 1. In `sqlite` mode it also parses `WORKER_CONCURRENCY` once, as a positive integer (default 2), and exits
+code 1. Before it opens the database it also checks `CONVEYOR_RETENTION_DAYS` (`retentionDays`),
+`CONVEYOR_ENGINE_TIMEOUT_MS` (`engineTimeoutMs`) and the Elegoo settings `ELEGOO_START_TIMEOUT_MS`,
+`ELEGOO_STATUS_TIMEOUT_MS` and `ELEGOO_WS_PORT` (`checkPluginSettings` from `@conveyor/plugin-registry`), and
+exits with code 1 on a bad value rather than failing jobs later. In `sqlite` mode it also parses `WORKER_CONCURRENCY` once, as a positive integer (default 2), and exits
 with code 1 on anything else, because `NaN` would remove the engine cap and `0` would run nothing. `SIGTERM` or
 `SIGINT` calls `stop()` and exits 0 once it returns. In `sqlite` mode that is once every running job has been
 released ([loop.ts](#loopts)); in `redis` mode `stop()` waits for BullMQ's running jobs to finish. Either way it
@@ -84,7 +87,8 @@ hold again, and refuses the job with `printer is on hold: <reason>` while one is
 while the job was modelling or slicing; one placed before the job was claimed already kept it queued (see
 [index.ts](#indexts)). On the SQLite queue, a hold placed mid-job makes the sliced job wait at `takePrinterSlot`
 instead. When a transport throws
-`PrintMayHaveStartedError` (Moonraker's print start gave no answer), `printStage` holds the printer in either queue
+`PrintMayHaveStartedError` (Moonraker's print start gave no answer, or Elegoo's `START_PRINT` was sent but not
+acknowledged), `printStage` holds the printer in either queue
 mode, with that error as the reason, until someone releases it.
 
 ## printer-files.ts
@@ -273,7 +277,7 @@ not pass `queue`, so it is unchanged.
 | Printer slot | `takePrinterSlot` before `transferring`. While the printer is busy or held, the job writes `slicing` with progress 1 and `sliced; waiting for the printer` once, and retries every `slotRetryMs` (1 s). A cancel during the wait ends it |
 | Marker | `markSubmitted` with the handle right after `submit()`, so the marker is written before the first `printing` status. Pending progress is dropped first: a `transferring` update flushed after the marker would be refused, and a refused write reads as a lost lease |
 | Cancel | `cancelRequested` reads `isCancelRequested`. A canceled job, or one the printer reports canceled, settles through `settleCancel`: confirmed when nothing reached the printer or it stopped, otherwise `failed` with the printer held |
-| History | the history step writes `model_path`, `gcode_path`, `notes`, the final `stage` and `timings` and the final message, and clears `progress`, all under the lease. A done or failed job's terminal status write then sets the same stage, timings and message; a canceled job settles through `settleCancel`, which writes only the state, so its history comes from this step |
+| History | the history step writes `model_path`, `gcode_path`, `notes`, the final `stage`, `timings` and `filament_json` and the final message, and clears `progress`, all under the lease. A done or failed job's terminal status write then sets the same stage, timings and message; a canceled job settles through `settleCancel`, which writes only the state, so its history comes from this step |
 | Resume | `resumeJob` runs a claimed orphan: it reads the stored handle, artifact paths and stage timings (`readResumeState`) into the run, publishes `printing` with `resumed after worker restart` and the timings, and watches the print. So a resumed job that ends `done` keeps its download links and every stage's duration. It never generates, slices or submits. When it cannot reconnect (no readable handle, an unknown transport or printer, a first status read that fails or a stream that ends before any status) it settles through `failResume`: `failed` with the printer held. A cancel during that first read stops the printer as usual. A failure after the first status is an ordinary print failure |
 | Lost lease | a fenced write that changes nothing aborts the run with `LeaseLostError`, and so does `checkLease` (`leaseHeld` in `@conveyor/shared/queue`), which runs when each engine exits (`ctx.checkLease`, called by `runEngine`) and before any settle deletes files. A run that stalled past its lease therefore never reads, copies or deletes the new owner's files after an engine step. The run leaves its work directory to the job's new owner, or to retention, and writes nothing more; it does not stop the printer, because whoever holds the job next decides |
 

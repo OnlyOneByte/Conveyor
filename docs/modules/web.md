@@ -1,6 +1,6 @@
 # packages/web
 
-The SvelteKit app: Make, Jobs, Printers and the belt. Code in this package is moving to no comments; the reasons
+The SvelteKit app: Make, Jobs, Printers, Settings and the belt. Code in this package is moving to no comments; the reasons
 behind it live here, one section per file, as the comments come out.
 
 ## lib/rerun.ts and routes/+page.svelte (the rerun handoff)
@@ -36,8 +36,9 @@ submit it themselves.
     with what to do (`failureText`).
   - **Filters:** All, On the belt, Printed, Failed and Canceled. The settled ones ask the server by `state`, and the
     counts come from `GET /jobs-history/counts`.
-  - **Keys:** the rows share one Tab stop. `J`/`K` move real focus, Enter opens, `C` cancels a job on the belt after
-    a confirm dialog, `R` retries a failure, and `/` focuses the filter.
+  - **Keys:** the rows share one Tab stop. ↓/↑ (and `J`/`K`) move real focus to the next or previous row, Home and
+    End to the first and last, Enter opens, `C` cancels a job on the belt after a confirm dialog, `R` retries a
+    failure, and `/` focuses the filter. The arrow keys, Home and End work even with single-key shortcuts off.
   - **When it can't load:** "Can't reach Conveyor" with Try again, never the empty state. `/history` and `/monitor` redirect here.
 - **The belt's feed** (`lib/belt.ts`, `lib/active-jobs.ts`). The shell runs the belt's `GET /jobs/active` poll
   (the Jobs and Printers pages poll it separately):
@@ -94,8 +95,8 @@ returns focus to the button. On a touch screen the job links on each printer car
 the printer has jobs on the belt, because the API refuses that delete with `409`; a `409` from a race is shown
 in plain words.
 
-Settings keeps profiles and preferences; the nav's Printers tab stays current on `/settings` too, and the
-page's **More** menu links there.
+Settings keeps profiles and preferences. It has its own tab in the main nav (the fourth, also in the mobile tab
+bar), the Printers page's **More** menu links there, and Search and `G` then `S` go there too.
 
 ### Settings
 
@@ -158,7 +159,7 @@ Undo does not, since a toast has no room for one.
 
 ## lib/components/Viewport.svelte (the lazy 3D preview)
 
-three.js and Threlte are about 200 KB gzip, two thirds of what `/` used to load first. `Viewport.svelte` is the only thing pages import: it fills its parent with a placeholder (a breathing cube and "Loading the 3D preview…") and, on mount, `import()`s `ViewportCanvas.svelte`, which holds the `Canvas`, the tone mapping and `PreviewScene` or `MeshScene`. The placeholder is absolutely positioned in the same box the canvas takes, so nothing shifts when it swaps. A failed import says so and asks for a reload.
+three.js and Threlte are about 200 KB gzip, two thirds of what `/` used to load first. `Viewport.svelte` is the only thing pages import: it fills its parent with a placeholder (a breathing cube and "Loading the 3D preview…") and, on mount, checks for WebGL2 (`webglProblem` in `viewport-canvas.ts`). Without it the cube stops and the note says "This browser's WebGL is too old for the 3D preview." (WebGL1 only) or "The 3D preview needs WebGL, which this browser has turned off." On the job page three.js is then never fetched; Make's `+page.ts` still preloads the 3D chunk (`loadViewportCanvas`) on every signed-in visit, WebGL2 or not. Otherwise it `import()`s `ViewportCanvas.svelte`, which holds the `Canvas`, the tone mapping and `PreviewScene` or `MeshScene`. The placeholder is absolutely positioned in the same box the canvas takes, so nothing shifts when it swaps. A failed import says so, announces it, and asks for a reload. If the canvas throws while rendering, the placeholder returns with "The 3D preview couldn't start in this browser.", also announced.
 
 The job page renders `Viewport` only for a Gridfinity job, so any other job's page never fetches three.js. Orbit controls come from three's own `OrbitControls` through `Orbit.svelte` (damping on, auto-rotate from the preference). `@threlte/extras` is gone: its barrel pulled in three's Draco and KTX2 loaders, whose `new URL(...)` emitted 1.9 MB of decoders into the build. `bun run check:bundle` holds both budgets ([contributing.md](../contributing.md#bundle-budget-bun-run-checkbundle)).
 

@@ -131,8 +131,8 @@ The dots on the collapsed bar and on the mobile chip jump to their new place wit
 
 ## Information architecture
 
-Three nouns in the main nav, in this order: **Make**, **Jobs**, **Printers**. Settings lives under Printers'
-header menu and at `/settings`. `/monitor` and the localStorage "from this browser" list are removed (#46, #38).
+Four items in the main nav, in this order: **Make**, **Jobs**, **Printers**, **Settings** (#772). Printers'
+header menu also links to Settings. `/monitor` and the localStorage "from this browser" list are removed (#46, #38).
 
 | Route | Page | `h1` | The belt |
 |---|---|---|---|
@@ -141,9 +141,9 @@ header menu and at `/settings`. `/monitor` and the localStorage "from this brows
 | `/jobs/:id` | Job detail | The job's name | 40 px; this job's chip is outlined |
 | `/printers` | Printers | Printers | 40 px |
 | `/settings` | Settings | Settings | 40 px |
-| `/login` | Sign in | Sign in | None |
+| any route, signed out | Sign in | Sign in | None |
 
-Every route sets `<title>` to `<h1> · Conveyor` (#32). Under 760 px the nav is a bottom tab bar with the same three
+Every route sets `<title>` to `<h1> · Conveyor` (#32). Under 760 px the nav is a bottom tab bar with the same four
 items (#31).
 
 - **Make:** the model on the mat on the left, the form on the right as three questions (How big? What's inside?
@@ -290,26 +290,26 @@ clips it.
 
 Shortcuts never fire while focus is in a text field, and `?` lists them all. Single-key shortcuts (every row below
 without `⌘`, `Ctrl` or an arrow) can be turned off, as WCAG 2.1.4 requires: the shortcut sheet and Settings both
-have the switch, saved per browser. `⌘K`, `⌘↵` and the rail's arrow keys stay on, because they need a modifier or
+have the switch, saved per browser. `⌘K`, `⌘↵` (not built yet), the Jobs list's arrow keys and the rail's arrow keys stay on, because they need a modifier or
 a focused component.
 
 | Keys | Where | Does |
 |---|---|---|
 | `⌘K` / `Ctrl K` | Anywhere | Opens the command menu |
 | `N` | Anywhere | New print (Make, Gridfinity) |
-| `B` | Anywhere | Expands or collapses the belt |
-| `G` then `M`, `J` or `P` | Anywhere | Go to Make, Jobs or Printers |
+| `B` | Anywhere | Expands or collapses the belt (not built yet) |
+| `G` then `M`, `J`, `P` or `S` | Anywhere | Go to Make, Jobs, Printers or Settings |
 | `T` | Anywhere | Switch theme |
 | `Tab` | Rail | Enters once, on the leftmost chip (roving `tabindex`) |
 | `←` `→` | Rail | Previous or next chip, then group members |
 | `Enter` | Chip | Opens Job detail |
 | `Esc` | Card, sheet, menu | Closes it and returns focus |
 | `↓` / `↑` | Chip | Into its focus card's actions / back to the chip |
-| `J` `K` | Jobs | Next or previous row (moves real focus) |
+| `↓` `↑` or `J` `K` | Jobs | Next or previous row (moves real focus); `Home` / `End` go to the first / last |
 | `Enter` | Jobs | Opens the row |
 | `C` / `R` | Jobs, selected row | Cancel (asks first) / Retry |
 | `/` | Jobs | Focuses the filter |
-| `⌘↵` | Make | Print |
+| `⌘↵` | Make | Print (not built yet) |
 
 The **command menu** follows the WAI-ARIA combobox pattern: a modal dialog with an input and a grouped listbox of
 jobs (with their state), actions (with their shortcut) and printers. ↑/↓ move, Enter runs, Esc closes.
@@ -329,7 +329,7 @@ visually hidden text after it. No `aria-label` replaces visible words.
 
 - The belt is a `region` named "On the belt". The rail is a `group` named "Belt, N moving".
 - A chip is a link; a group chip is a button with `aria-expanded` that controls its member list.
-- Jobs is a plain list of links with a roving `tabindex`: one Tab stop, and `J`/`K` move real focus. There is no
+- Jobs is a plain list of links with a roving `tabindex`: one Tab stop, and ↓/↑ or `J`/`K` move real focus. There is no
   `listbox` role and no `aria-activedescendant`.
 - Every page has one `h1`, a `<title>`, a visible focus ring (3 px `--focus` outline, 2 px offset) and no positive
   `tabindex`.

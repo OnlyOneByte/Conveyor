@@ -70,7 +70,7 @@ source of truth for "what the user configured."
 ## Implementation notes
 
 - `PreviewDescriptor.module` is a stable id the web app maps to a client module
-  (e.g. `previews/gridfinity.ts` exporting `buildGeometry(params): BufferGeometry`).
+  (e.g. `previews/gridfinity.ts` exporting `buildGeometry(params): THREE.Group`).
 - The web app renders the generator form from `paramSchema` (JSON Schema) and feeds the *same*
   params object to the preview module — guaranteeing form and preview never disagree.
 - Exact-mesh swap (optional) reuses the job status stream: when `state=slicing` begins, the

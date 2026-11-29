@@ -6,9 +6,9 @@ pick a printer and one of these profiles (`docs/DATA-MODEL.md`).
 Mounted **read-only** at `/profiles` into both the api (which serves the bundled files to
 the Settings editor) and the worker (which slices with them). Referenced by
 `ProfileRef.path` in each slicer adapter. These files are the **defaults**: you can edit a
-profile directly in the app (Settings → a profile row → **Edit JSON** for Orca, **Edit
-INI** for PrusaSlicer), and that edit — stored in SQLite, not here — takes precedence at
-slice time. **Reset** in the same editor discards the edit and falls back to the file on
+profile directly in the app (Settings → a profile row → **Edit**, which opens the JSON files for Orca
+or `config.ini` for PrusaSlicer), and that edit — stored in SQLite, not here — takes precedence at
+slice time. **Reset to original** in the same editor discards the edit and falls back to the file on
 this mount, so keep these bundles as the known-good baseline. Exporting fresh bundles is
 therefore optional — only needed to change the *default* or to seed a brand-new profile.
 

@@ -55,7 +55,7 @@ Contracts are in [PLUGINS.md](PLUGINS.md).
 
 ## A job's trip
 
-1. The PWA posts `{ generator, params, printerId, profileId }` to `POST /api/jobs`.
+1. The PWA posts `{ generator: { id, params }, printerId, profileId }` to `POST /api/jobs`.
 2. The api resolves the printer → transport and the profile → slicer, runs `validateJobRequest`, enqueues on
    BullMQ and answers `202 { jobId }`. The PWA opens `/api/jobs/:id/ws`, which Caddy hands to the api as `/jobs/:id/ws`.
 3. The worker claims the job and publishes `generating`, `slicing`, `transferring`, then printer progress.
@@ -87,5 +87,4 @@ Schema and rationale: [DATA-MODEL.md](DATA-MODEL.md).
 ## Known gaps
 
 The audit issues on GitHub (label `audit`) track where today's code falls short of [AGENTS.md](../AGENTS.md):
-Svelte 4-style components instead of a decided UI stack, thrown errors instead of `Result`, comments still in the ratchet
-baseline, and low test coverage.
+Svelte 4-style components instead of a decided UI stack, and thrown errors instead of `Result`.

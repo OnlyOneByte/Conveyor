@@ -350,8 +350,8 @@ the api's log into the worker's.
 ## Uploads (`routes/uploads.ts`)
 
 - `POST /uploads` stores STL bytes at `${UPLOAD_DIR}/<uploadId>.stl` (default `${DATA_DIR}/uploads`) on the
-  shared volume, where the worker's passthrough generator reads them. The client submits the returned
-  `uploadId` as the passthrough generator's `params.uploadId`.
+  shared volume, where the worker's passthrough generator reads them. It answers `201 { uploadId, filename, bytes }`, and the
+  client submits that `uploadId` as the passthrough generator's `params.uploadId`.
 - The bytes are never treated as code; they go to the slicer as-is. The upload is streamed straight to
   `<uploadId>.stl.part`, never held in memory whole; only its first 4 KiB and its length are kept for the
   checks below. Anything that fails a check is removed before the reply:

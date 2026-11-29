@@ -629,7 +629,8 @@ it is.
 |---|---|
 | Idle polling runs a read-only `SELECT EXISTS` and takes the write lock only on a hit ([Atomic claim](#atomic-claim)) | An idle worker takes the write lock for every claim attempt |
 | A resumable orphan is claimed whatever the engine count | An orphan is claimed only while an engine slot is free, because `claimJob` cannot ask for orphans alone |
-| `PrintNotStartedError` clears the intent and sets no hold ([Submitting](#submitting)) | Every failed `submit()`, `PrintNotStartedError` included, settles `failed` inside the upload window and holds the printer |
+| Holds are set in three cases ([Printer holds](#printer-holds)) | Also when a terminal status write lands inside the upload window (`UPLOAD_SETTLE_REASON`), and when `submit()` throws `PrintMayHaveStartedError` |
+| The reaper runs on every worker's claim tick | It runs at start and then every `reapMs` (10 s) |
 | PR 7 removes the `CONVEYOR_QUEUE_UNSTABLE` guard | The guard stays until PR 9 ([Switching between the two stacks](#switching-between-the-two-stacks)) |
 
 ## Risks

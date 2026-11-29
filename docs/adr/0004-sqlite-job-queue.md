@@ -15,7 +15,7 @@ Every job runs through BullMQ on Redis, and Redis also carries the status bus, t
 
 ## Consequences
 
-- A crash inside the upload window needs a person: `POST /catalog/printers/:id/release` with `{ "confirm": true }`, run from the runbook until the UI has a button.
+- A crash inside the upload window needs a person: the **Release hold** button on the printer's card, which sends `POST /catalog/printers/:id/release` with `{ "confirm": true }`.
 - Cancel waits for a poll, at most 1 s, instead of a pub/sub message.
 - Until Redis is removed, both queues ship and both paths need tests.
 - Rejected: keeping BullMQ with `maxStalledCount: 0` (fails every interrupted job and keeps Redis), a SQLite queue package (too much churn for the core path), and Postgres with `LISTEN`/`NOTIFY` (adds a container). The design's [Alternatives considered](../design/sqlite-queue.md#alternatives-considered) has the full list.

@@ -177,6 +177,7 @@ export interface PrintHandle {
   ref: string;                             // transport-specific job reference: a filename, a task id
   address?: string;                        // the device address, so status() and cancel() need no lookup
   deviceId?: string;                       // a device id the transport addressed, e.g. Elegoo's mainboard
+  priorTask?: string;                      // Elegoo: the TaskId read just before START_PRINT ("" if none)
 }
 
 export interface PrintStatus {

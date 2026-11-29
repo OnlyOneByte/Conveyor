@@ -70,7 +70,8 @@ additive — existing in-process plugins and the core are untouched.
 
 - Adapters live in `plugins/<stage>/<id>/` and `buildRegistry()` in `plugins/registry/builtin` adds them
   to the worker's `Registry` at startup.
-- Every adapter wraps engine invocation with: timeout, `SIGKILL` on timeout, stderr capture,
+- Every adapter runs its engine through `runEngine` (`@conveyor/shared/node`): a timeout
+  (`CONVEYOR_ENGINE_TIMEOUT_MS`), `SIGTERM` to the process group and `SIGKILL` after a 2 s grace, stderr capture,
   and translation of non-zero exit / non-2xx into a typed `StageError{stage, reason}`.
 - Long outputs (STL, gcode) are written to the shared `/data` volume; adapters pass
   `Artifact{path}` handles, never buffers — so even today nothing large crosses a boundary.
