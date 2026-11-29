@@ -30,13 +30,26 @@ const has = (make: () => Probe, kind: string): boolean => {
   }
 };
 
-export function webglProblem(
-  make: () => Probe = () => document.createElement("canvas"),
-): string | null {
+const problemOf = (make: () => Probe): string | null => {
   if (has(make, "webgl2")) return null;
   return has(make, "webgl") ? OLD_WEBGL : NO_WEBGL;
+};
+
+let browser: { problem: string | null } | undefined;
+
+export function webglProblem(make?: () => Probe): string | null {
+  if (make) return problemOf(make);
+  browser ??= { problem: problemOf(() => document.createElement("canvas")) };
+  return browser.problem;
 }
 
 export const loadViewportCanvas = memoiseImport<{ default: typeof ViewportCanvas }>(
   () => import("./ViewportCanvas.svelte"),
 );
+
+export function preloadViewportCanvas(
+  problem: () => string | null = webglProblem,
+  load: () => Promise<unknown> = loadViewportCanvas,
+): void {
+  if (problem() === null) void load();
+}

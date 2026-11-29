@@ -6,7 +6,7 @@ import {
   fetchGenerators,
   signedIn,
 } from "#lib/api.js";
-import { loadViewportCanvas } from "#lib/components/viewport-canvas.js";
+import { preloadViewportCanvas } from "#lib/components/viewport-canvas.js";
 import { EMPTY_CATALOG } from "#lib/make.js";
 import { loadMakeParts } from "#lib/make-parts.js";
 import { makeShown } from "#lib/make-shown.js";
@@ -21,7 +21,7 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   if (!signedIn((await parent()).auth)) {
     return { catalog: parts.then((p) => ({ ...EMPTY_CATALOG, parts: p })) };
   }
-  void loadViewportCanvas();
+  preloadViewportCanvas();
   const catalog = Promise.all([
     fetchGenerators(fetch).catch(() => []),
     fetchCatalogPrinters(fetch).then(
