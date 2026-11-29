@@ -81,7 +81,7 @@ const ENV_CONSTANT = /\b[A-Z0-9_]*_ENV\s*=\s*"([A-Z][A-Z0-9_]+)"/g;
 function namesIn(text: string): { names: string[]; unresolved: string[] } {
   const direct = [...text.matchAll(ENV_READ)].map((m) => m[1] ?? m[2] ?? "");
   const destructured = [...text.matchAll(DESTRUCTURED)].flatMap((m) =>
-    (m[1] ?? "").split(",").map((part) => part.split(":")[0]?.trim() ?? ""),
+    (m[1] ?? "").split(",").map((part) => part.split(/[:=]/)[0]?.trim() ?? ""),
   );
   const byName = [...text.matchAll(ENV_BY_NAME)].map((m) => m[1] ?? "");
   const constant = (id: string) =>
@@ -218,5 +218,10 @@ describe("the scan", () => {
       names: ["CONVEYOR_A", "CONVEYOR_B", "CONVEYOR_C", "FOO_D", "FOO_E", "ELEGOO_F"],
       unresolved: ["unknownName"],
     });
+  });
+
+  test("sees destructured reads with a default, renamed or not", () => {
+    const text = 'const { CONVEYOR_X = "1", FOO_Y: y = "2", FOO_Z } = process.env;';
+    expect(namesIn(text).names).toEqual(["CONVEYOR_X", "FOO_Y", "FOO_Z"]);
   });
 });
