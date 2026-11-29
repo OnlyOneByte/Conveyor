@@ -5,6 +5,13 @@
   export let meta: string;
   export let when: string;
   export let stretch = true;
+
+  let was = tone;
+  let landed = false;
+  $: if (tone !== was) {
+    landed = true;
+    was = tone;
+  }
 </script>
 
 <a class="crumb" href="/jobs">← Jobs</a>
@@ -12,7 +19,7 @@
   <div class="t">
     <h1 id="job-title">{title}</h1>
     <p class="meta">
-      {#if pill}<span class="pill {tone}">{pill}</span>{/if}
+      {#if pill}{#key tone}<span class="pill {tone}" class:landed>{pill}</span>{/key}{/if}
       <span>{meta}</span>
       {#if when}<span>{when}</span>{/if}
     </p>
@@ -38,6 +45,7 @@
     display: inline-flex; align-items: center; min-height: 28px; padding: 0 var(--s2-5);
     border: 1.5px solid currentColor; border-radius: var(--r-pill); font-weight: 700;
   }
+  .pill.landed { animation: land var(--t-move) var(--ease-pop) both; }
   .pill.done { color: var(--ok); }
   .pill.failed { color: var(--err); }
   .pill.canceled { color: var(--off); }

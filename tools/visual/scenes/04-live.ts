@@ -61,6 +61,17 @@ const FAILED: Step[] = [
   { absent: "main >> text=Sending to the printer didn't finish" },
 ];
 
+export const INSTANT = "^(?:0s|1e-06s)$";
+const LANDS: Step[] = [
+  { computed: "main .live.landed .big b", property: "animation-name", matches: "^land$" },
+  { computed: "main .pill.landed", property: "animation-name", matches: "^land$" },
+];
+export const LANDED: Step[] = [
+  { waitFor: "main .live >> text=Took 1 h 13 min" },
+  ...LANDS,
+  { computed: "main .live .bar.done i", property: "transition-property", matches: "transform" },
+];
+
 const ahead = (jobId: string, createdAt: number) => ({
   jobId,
   state: "queued",
@@ -95,23 +106,47 @@ export const scenes: Scene[] = [
     widths: [390],
     fullPage: false,
   },
-  finish("finish-phone", "done", [
-    { waitFor: "main >> text=12.4 g" },
-    { waitFor: "main .live >> text=Took 1 h 13 min" },
-    { above: "main .receipt", of: "main .mat" },
+  {
+    ...finish("finish-phone", "done", [
+      { waitFor: "main >> text=12.4 g" },
+      { waitFor: "main .live >> text=Took 1 h 13 min" },
+      { above: "main .receipt", of: "main .mat" },
+      { wait: 700 },
+    ]),
+    record: true,
+  },
+  {
+    ...finish("finish-wide", "done", [...LANDED, { wait: 700 }], { state: "printing" }, {}, [1440]),
+    record: true,
+  },
+  finish("fail-phone", "failed", [
+    ...FAILED,
+    { absent: "main .live li.stop >> text=Send" },
+    { wait: 700 },
   ]),
-  finish("fail-phone", "failed", [...FAILED, { absent: "main .live li.stop >> text=Send" }]),
-  finish("fail-wide", "failed", FAILED, { state: "printing" }, {}, [1440]),
+  {
+    ...finish(
+      "fail-wide",
+      "failed",
+      [...FAILED, ...LANDS, { wait: 700 }],
+      {
+        state: "printing",
+      },
+      {},
+      [1440],
+    ),
+    record: true,
+  },
   finish(
     "cancel-queued-phone",
     "canceled",
-    [{ absent: "main .live li.stop" }, { absent: "main .live li.past" }],
+    [{ absent: "main .live li.stop" }, { absent: "main .live li.past" }, { wait: 700 }],
     { state: "queued", timings: [] },
     { stage: null, timings: [], artifacts: {}, filament: {} },
   ),
 ];
 
-function finish(
+export function finish(
   name: string,
   state: "done" | "failed" | "canceled",
   checks: Step[],
@@ -171,7 +206,11 @@ function finish(
       { follow: `/jobs/${jobId}` },
       { waitFor: READY[live.state] },
       {
-        stays: ["main .receipt", "main h2:has-text('Settings')"],
+        stays: [
+          "main .receipt",
+          "main h2:has-text('Settings')",
+          ...(state === "done" && live.state === "printing" ? ["main .live .bar"] : []),
+        ],
         until: `main .live >> text=${OUTCOME[state]}`,
         releasing: done,
       },
