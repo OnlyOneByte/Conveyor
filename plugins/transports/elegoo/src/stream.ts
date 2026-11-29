@@ -109,6 +109,7 @@ export async function* streamStatus(
         buildCommand(mainboardId, SDCP_CMD.STATUS, {}, randomUUID(), Math.floor(Date.now() / 1000)),
       );
     socket.onopen = () => {
+      requestStatus();
       refreshTimer = setInterval(requestStatus, idleTimeoutMs / 2);
     };
     socket.onmessage = (ev) => onFrame(String(ev.data));

@@ -263,7 +263,10 @@ SDCP (Smart Device Control Protocol), written from the
 - Reconnect (`src/stream.ts`): a status socket that closes or errors mid-print doesn't end the stream. It
   connects again `RECONNECT_MS` (2 s) after the drop, and keeps retrying at that spacing. The idle timer runs
   on across reconnects, so a printer that stays unreachable fails the job after `ELEGOO_STATUS_TIMEOUT_MS`
-  with "no print status for <ms> ms". A cancel ends the stream at once, with no reconnect.
+  with "no print status for <ms> ms". A cancel ends the stream at once, with no reconnect, and clears a
+  reconnect that is still waiting. Each new socket asks for status (`Cmd 0`) as soon as it opens: a change
+  the printer pushed while the socket was down went nowhere, so a print that finished or paused in the gap is
+  read at once rather than at the next refresh.
 - This job's ending only (`print-status.ts`): `PrintInfo.Status` 9 (complete) or 8 (stopped) stays on the
   printer after a print. So the first frame after `START_PRINT` can still describe the previous one. A 9 or 8
   ends the job only in these cases:
@@ -296,7 +299,8 @@ SDCP (Smart Device Control Protocol), written from the
     this request can end the wait early.
 - Status refresh: SDCP V3.0.0 pushes status only when it changes, or in reply to a `Cmd 0` status request;
   it has no periodic push. A paused print changes nothing, so on its own it would go silent. While the stream
-  is open it therefore sends `Cmd 0` to the handle's `deviceId` every `ELEGOO_STATUS_TIMEOUT_MS / 2`. A
+  is open it therefore sends `Cmd 0` to the handle's `deviceId` when the socket opens and then every
+  `ELEGOO_STATUS_TIMEOUT_MS / 2`. A
   printer that is printing or paused answers with `CurrentStatus: [1]`, which restarts the timer, so a pause
   of any length stays alive. The interval starts each time the socket opens and stops when it drops or the stream ends.
 - Fatal errors mid-print: SDCP V3.0.0 has no "print aborted" push, so a printer that stops after an

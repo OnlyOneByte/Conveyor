@@ -188,13 +188,14 @@ describe("elegoo status idle timeout", () => {
 });
 
 describe("elegoo status refresh", () => {
-  test("the stream asks the printer for status with Cmd 0 every half idle timeout", async () => {
+  test("the stream asks the printer for status with Cmd 0 on open, then every half idle timeout", async () => {
     await startRun();
-    await wait(IDLE_TIMEOUT_MS / 2 - 1);
-    expect(LiveSocket.sent).toHaveLength(0);
-    await wait(1);
     expect(LiveSocket.sent).toHaveLength(1);
-    expect(LiveSocket.sent[0]).toMatch(
+    await wait(IDLE_TIMEOUT_MS / 2 - 1);
+    expect(LiveSocket.sent).toHaveLength(1);
+    await wait(1);
+    expect(LiveSocket.sent).toHaveLength(2);
+    expect(LiveSocket.sent[1]).toMatch(
       /"Cmd":0,"Data":\{\},"RequestID":"[^"]+","MainboardID":"mainboard-abc"/,
     );
   });
@@ -204,7 +205,7 @@ describe("elegoo status refresh", () => {
     await push(statusFrame(13, 40));
     await answerRefreshes(30, statusFrame(6, 40));
     expect(run.outcome()).toEqual({ kind: "pending" });
-    expect(LiveSocket.sent).toHaveLength(6);
+    expect(LiveSocket.sent).toHaveLength(7);
     await push(statusFrame(13, 41));
     await push(statusFrame(9, 100));
     expect(run.outcome()).toEqual({ kind: "finished" });
