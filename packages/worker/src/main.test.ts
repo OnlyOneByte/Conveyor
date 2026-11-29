@@ -101,6 +101,24 @@ describe("the worker entry point on the sqlite queue", () => {
     }
   });
 
+  test("exits 1 on a bad engine timeout or Elegoo setting, naming it", async () => {
+    dir = mkdtempSync(join(tmpdir(), "conveyor-worker-main-"));
+    const bad: [string, string][] = [
+      ["CONVEYOR_ENGINE_TIMEOUT_MS", "0"],
+      ["ELEGOO_STATUS_TIMEOUT_MS", "abc"],
+      ["ELEGOO_WS_PORT", "0"],
+    ];
+    for (const [name, raw] of bad) {
+      const proc = spawnMain({ [name]: raw });
+      try {
+        expect(await within(proc.exited, 10_000, "exit")).toBe(1);
+        expect(await new Response(proc.stderr).text()).toContain(`${name} must be a whole number`);
+      } finally {
+        if (proc.exitCode === null) proc.kill("SIGKILL");
+      }
+    }
+  });
+
   test("exits 1 on a malformed CONVEYOR_SECRETS_KEY", async () => {
     dir = mkdtempSync(join(tmpdir(), "conveyor-worker-main-"));
     const proc = spawnMain({ CONVEYOR_QUEUE: "redis", CONVEYOR_SECRETS_KEY: "short" });

@@ -249,6 +249,11 @@ SDCP (Smart Device Control Protocol), written from the
   status frame, so one garbled push does not fail a running print; the third ends `status()` with a
   `StageError` that names the count and quotes the last frame. Only a readable status frame resets the
   count: notice, attributes and response frames leave it as it is, so they cannot keep a broken stream alive.
+- Settings: `settings.ts` parses `ELEGOO_STATUS_TIMEOUT_MS` (whole milliseconds, 1 to 86400000) and
+  `ELEGOO_WS_PORT` (1 to 65535) the way `ELEGOO_START_TIMEOUT_MS` is parsed: decimal digits only, unset
+  or empty means the default, and anything else is a `StageError` naming the setting and the value.
+  `checkElegooSettings(env)` runs all three, and the worker calls it at startup through the registry's
+  `checkPluginSettings`, so a bad value stops the worker before it takes a job.
 - Idle timeout: `ELEGOO_STATUS_TIMEOUT_MS` (default 10 minutes) is an inactivity limit, not a limit on the
   whole print. A timer starts when the stream opens and restarts on every `sdcp/status` frame that maps to a
   print status (`printing`, including paused, `done` or `canceled`). When it fires, `status()` throws a
