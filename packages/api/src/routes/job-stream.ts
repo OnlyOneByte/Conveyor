@@ -44,6 +44,7 @@ export function registerJobStream(app: FastifyInstance, deps: JobStreamDeps): vo
     keepAlive(socket, deps.heartbeat ?? DEFAULT_HEARTBEAT);
     let open = true;
     let live = false;
+    let sentSeq = 0;
     let stop: (() => void) | undefined;
     const buffered: string[] = [];
 
@@ -56,8 +57,18 @@ export function registerJobStream(app: FastifyInstance, deps: JobStreamDeps): vo
     const forward = (payload: string) => {
       if (!open) return;
       socket.send(payload);
-      const state = parseStatusEvent(payload)?.state;
-      if (state && isTerminal(state)) finish(JOB_STREAM_CLOSE.finished, "job finished");
+      const event = parseStatusEvent(payload);
+      if (event?.seq !== undefined && event.seq > sentSeq) sentSeq = event.seq;
+      if (event && isTerminal(event.state)) finish(JOB_STREAM_CLOSE.finished, "job finished");
+    };
+    const resync = async () => {
+      if (!open || !live) return;
+      try {
+        const snapshot = await withTimeout(deps.snapshot(jobId), limits.readMs);
+        if (snapshot && newerThan(sentSeq, snapshot)) forward(snapshot);
+      } catch (err) {
+        req.log.warn({ err, jobId }, "job stream resync after a reconnect failed");
+      }
     };
     socket.on("close", () => {
       open = false;
@@ -65,13 +76,17 @@ export function registerJobStream(app: FastifyInstance, deps: JobStreamDeps): vo
     });
 
     try {
-      stop = await deps.hub.watch(jobChannel(jobId), (payload) => {
-        if (live) forward(payload);
-        else if (buffered.push(payload) > limits.buffered) {
-          req.log.error({ jobId }, "job stream buffer overflowed before the snapshot");
-          finish(JOB_STREAM_CLOSE.failed, "job stream failed");
-        }
-      });
+      stop = await deps.hub.watch(
+        jobChannel(jobId),
+        (payload) => {
+          if (live) forward(payload);
+          else if (buffered.push(payload) > limits.buffered) {
+            req.log.error({ jobId }, "job stream buffer overflowed before the snapshot");
+            finish(JOB_STREAM_CLOSE.failed, "job stream failed");
+          }
+        },
+        () => void resync(),
+      );
       if (!open) return stop();
       const snapshot = await withTimeout(deps.snapshot(jobId), limits.readMs);
       if (!snapshot && !(await withTimeout(deps.queued(jobId), limits.readMs))) {

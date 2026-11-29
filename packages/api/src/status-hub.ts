@@ -3,13 +3,14 @@ export interface StatusSubscriber {
   unsubscribe(channel: string): Promise<unknown>;
   on(event: "message", listener: (channel: string, payload: string) => void): unknown;
   on(event: "error", listener: (error: Error) => void): unknown;
+  on(event: "ready", listener: () => void): unknown;
   quit(): Promise<unknown>;
 }
 
 export type StatusListener = (payload: string) => void;
 
 export interface StatusHub {
-  watch(channel: string, listener: StatusListener): Promise<() => void>;
+  watch(channel: string, listener: StatusListener, resync?: () => void): Promise<() => void>;
   connections(): number;
 }
 
@@ -18,6 +19,7 @@ export function createStatusHub(
   onError: (error: Error) => void,
 ): StatusHub {
   const channels = new Map<string, { listeners: Set<StatusListener>; ready: Promise<unknown> }>();
+  const resyncs = new Map<StatusListener, () => void>();
   let subscriber: StatusSubscriber | undefined;
 
   const open = (): StatusSubscriber => {
@@ -27,12 +29,16 @@ export function createStatusHub(
       for (const listener of channels.get(channel)?.listeners ?? []) listener(payload);
     });
     created.on("error", onError);
+    created.on("ready", () => {
+      if (subscriber === created) for (const resync of resyncs.values()) resync();
+    });
     subscriber = created;
     return created;
   };
 
   const leave = (channel: string, listener: StatusListener) => {
     const entry = channels.get(channel);
+    resyncs.delete(listener);
     if (!entry?.listeners.delete(listener) || entry.listeners.size > 0) return;
     channels.delete(channel);
     const current = subscriber;
@@ -46,7 +52,7 @@ export function createStatusHub(
   };
 
   return {
-    async watch(channel, listener) {
+    async watch(channel, listener, resync) {
       const sub = open();
       let entry = channels.get(channel);
       if (!entry) {
@@ -54,6 +60,7 @@ export function createStatusHub(
         channels.set(channel, entry);
       }
       entry.listeners.add(listener);
+      if (resync) resyncs.set(listener, resync);
       try {
         await entry.ready;
       } catch (error) {

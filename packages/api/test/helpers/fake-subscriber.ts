@@ -6,6 +6,7 @@ export class FakeSubscriber implements StatusSubscriber {
   gate: Promise<void> = Promise.resolve();
   private message: (channel: string, payload: string) => void = () => {};
   error: (error: Error) => void = () => {};
+  private ready: () => void = () => {};
 
   async subscribe(channel: string) {
     this.calls.push(`subscribe ${channel}`);
@@ -16,10 +17,14 @@ export class FakeSubscriber implements StatusSubscriber {
   async unsubscribe(channel: string) {
     this.calls.push(`unsubscribe ${channel}`);
   }
-  on(event: "message" | "error", listener: (...args: never[]) => void) {
+  on(event: "message" | "error" | "ready", listener: (...args: never[]) => void) {
     if (event === "message") this.message = listener as typeof this.message;
+    else if (event === "ready") this.ready = () => listener();
     else this.error = listener as typeof this.error;
     return this;
+  }
+  emitReady() {
+    this.ready();
   }
   async quit() {
     this.calls.push("quit");
