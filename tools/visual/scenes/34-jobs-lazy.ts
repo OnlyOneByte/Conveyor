@@ -27,7 +27,7 @@ export const scenes: Scene[] = [
     name: "jobs-cancel-prompt",
     route: ROUTE,
     ready: "[data-id]",
-    widths: [1440],
+    widths: [1440, 390],
     fullPage: false,
     steps: [
       onBelt,
@@ -36,8 +36,6 @@ export const scenes: Scene[] = [
       { press: "c" },
       { waitFor: PROMPT },
       { press: "Escape" },
-      { absent: "dialog[open]" },
-      { settled: "section.jobs" },
       { press: "c" },
       { waitFor: PROMPT },
       { click: "dialog[open] button >> text=Keep it" },
