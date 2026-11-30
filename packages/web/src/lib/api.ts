@@ -22,8 +22,11 @@ export interface GeneratorSummary {
   outputs: string[];
 }
 
-export async function fetchGenerators(fetchFn: typeof fetch = fetch): Promise<GeneratorSummary[]> {
-  const r = await fetchFn(`${API}/generators`);
+export async function fetchGenerators(
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<GeneratorSummary[]> {
+  const r = await fetchFn(`${API}/generators`, { signal });
   if (!r.ok) throw statusError(r, "GET /generators");
   return r.json();
 }
@@ -151,8 +154,12 @@ export interface JobHistoryEntry {
   updatedAt: number;
 }
 
-async function getJson<T>(path: string, fetchFn: typeof fetch = fetch): Promise<T> {
-  const r = await fetchFn(path);
+async function getJson<T>(
+  path: string,
+  fetchFn: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<T> {
+  const r = await fetchFn(path, { signal });
   if (!r.ok) throw await failure(r, `GET ${path}`);
   return r.json();
 }
@@ -165,8 +172,8 @@ async function putJson(path: string, body: unknown): Promise<void> {
   if (!r.ok) throw await failure(r, `PUT ${path}`);
 }
 
-export const fetchCatalogPrinters = (f?: typeof fetch) =>
-  getJson<CatalogPrinter[]>(`${API}/catalog/printers`, f);
+export const fetchCatalogPrinters = (f?: typeof fetch, signal?: AbortSignal) =>
+  getJson<CatalogPrinter[]>(`${API}/catalog/printers`, f, signal);
 export interface CatalogTransport {
   id: string;
   name: string;

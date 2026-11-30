@@ -55,7 +55,7 @@ submit it themselves.
     answer can't use up a job's end read. An aborted active-jobs read counts as a failed poll, so the next tick polls
     again instead of waiting behind it. An aborted count read keeps the last counts, like any other failed read, and
     an aborted catalog read is treated like a failed one: the poll and the refresh go on without it. The shared catalog load
-    (`loadCatalog`) gives up at the same deadline and isn't cached, so a hung load can't hold every caller for its
+    (`loadCatalog`) aborts its two requests at the same deadline and isn't cached, so a hung load can't hold every caller for its
     60 s cache life. A refresh whose answer lands after a
     newer refresh's answer is dropped, so the counts never step back to an older value (#800).
   - **Offline:** after `FAILS_TO_CLEAR` failed polls in a row the belt goes offline, keeping its last jobs, and says
