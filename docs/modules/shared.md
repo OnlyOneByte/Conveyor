@@ -611,6 +611,16 @@ is set, `claimJob` prepares no new job for that printer.
   hold. The API's `POST /catalog/printers/:id/release` calls it after an explicit confirmation (see
   [api.md](api.md#printer-holds-routesprinter-holdsts)).
 
+## queue/restore.ts
+
+`cancelRestoredJobs(db, timing?)` runs after a database restore, before the worker starts
+([self-hosting.md](../self-hosting.md#restore-the-database)). A backup taken with `CONVEYOR_QUEUE=sqlite`
+holds the jobs that were waiting when it was taken, and they may have printed since. In one immediate
+transaction it sets every unsettled job with no `submit_started_at` to `canceled`. It also records the cancel
+time, clears the stage, progress and message, releases any lease and appends a `canceled` event. It returns
+their ids, oldest first. A job with `submit_started_at` set is left as it is: the reaper and `resume` already
+never send it to the printer again. A Redis-mode database has no unsettled rows, so nothing changes.
+
 ## queue/status.ts and queue/event-log.ts
 
 A job's live status is its `jobs` row plus an append-only log in `job_events`. Each event is a serialized

@@ -333,7 +333,7 @@ What holds state, and what a backup needs:
 | The secrets key | `./data/secrets.key`, or `CONVEYOR_SECRETS_KEY` in `.env` | Decrypts printer credentials in the database. Keep it apart from database backups ([Printer secrets](#printer-secrets-and-backups)). |
 | `.env` | the checkout | The password, the signing secret and every setting. |
 | Uploads and job files | `./data/uploads`, `./data/<job id>/` | Uploaded STLs and each job's model and G-code. A job can be run again without them. |
-| The queue | the `conveyor_redis_data` volume | Jobs waiting or running right now. Finished jobs are in the database. |
+| The queue | the `conveyor_redis_data` volume, or the database with `CONVEYOR_QUEUE=sqlite` | Jobs waiting or running right now. Finished jobs are in the database. |
 | Caddy's state | the `conveyor_caddy_data` volume | Its local CA, certificates and Let's Encrypt account. Lose it and every device has to trust a new CA ([HTTPS on the LAN](#https-on-the-lan-trusting-caddys-local-ca)). |
 
 Never copy `conveyor.db` while the stack runs: the database is in WAL mode, so recent writes sit in `conveyor.db-wal` and a plain copy of the main file can be inconsistent.
@@ -362,10 +362,14 @@ docker compose stop api worker
 docker compose run --rm -T --no-deps --user 10001:10001 --entrypoint sh api \
   -c 'umask 077 && cat > /data/restore.db && rm -f /data/conveyor.db-wal /data/conveyor.db-shm && mv /data/restore.db /data/conveyor.db' \
   < backups/conveyor-2026-11-24.db
+docker compose run --rm -T --no-deps --user 10001:10001 --workdir /app/packages/api api bun -e \
+  'import { openDb } from "@conveyor/shared/db"; import { cancelRestoredJobs } from "@conveyor/shared/queue"; const ids = cancelRestoredJobs(openDb("/data/conveyor.db")); console.log(`canceled ${ids.length} job(s) the backup had queued`)'
 docker compose up -d --wait
 ```
 
 Use the name of the backup you want. The old `-wal` and `-shm` files must go with the old database: SQLite would apply them to the restored one. The secrets key in use must be the one the backup was encrypted with, or the api and worker refuse to start with `[secrets] refusing to start`.
+
+With `CONVEYOR_QUEUE=sqlite` the queue is in the database, so a backup holds the jobs that were waiting when it was taken. They may have printed since. The `bun -e` step cancels every job in the restored database that hadn't reached a printer, so none prints again by itself; **Print again** on a job sends it once more. A job that had already reached its printer is left to the worker, which reads the printer's status or holds the printer, and never sends the file again. In Redis mode the database holds no queue, and the step cancels nothing.
 
 ### Back up and restore everything
 
@@ -394,6 +398,8 @@ docker run --rm -i -v conveyor_redis_data:/v/redis_data -v conveyor_caddy_data:/
   -v "$PWD/data:/v/data" alpine \
   sh -c 'find /v/redis_data /v/caddy_data /v/data -mindepth 1 -delete && tar -C /v --numeric-owner -xzpf -' \
   < backups/conveyor-full-2026-11-24.tgz
+docker compose run --rm -T --no-deps --user 10001:10001 --workdir /app/packages/api api bun -e \
+  'import { openDb } from "@conveyor/shared/db"; import { cancelRestoredJobs } from "@conveyor/shared/queue"; const ids = cancelRestoredJobs(openDb("/data/conveyor.db")); console.log(`canceled ${ids.length} job(s) the backup had queued`)'
 docker compose up -d --wait
 ```
 
