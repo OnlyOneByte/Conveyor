@@ -142,6 +142,8 @@ export async function workerProblem(page: Evaluates, scene: Scene): Promise<stri
     : null;
 }
 
+export const SHOT_BROWSER = { args: ["--disable-partial-raster"] };
+
 export interface ShotContextOptions {
   viewport: { width: number; height: number };
   deviceScaleFactor: number;

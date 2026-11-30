@@ -27,7 +27,7 @@ Pass `--url http://127.0.0.1:5173` to shoot an app you already run. `--only home
 
 Output, per scene and width (1440 and 390):
 
-- `<scene>-<width>.png` is a full-page screenshot taken after the scene's steps.
+- `<scene>-<width>.png` is a full-page screenshot taken after the scene's steps. It is taken with Playwright's `animations: "disabled"`: a finite CSS animation or transition jumps to its end state, and an infinite one, such as the rail's treads, is shown at its start. So a still never depends on the frame an animation happened to reach. Chromium is launched with `--disable-partial-raster` (`SHOT_BROWSER` in `css-net.ts`), which repaints a whole tile rather than only its changed part. With partial raster, the anti-aliased edges of rounded shapes came out 1 to 3/255 different in about 3 runs in 10 (#788). The page itself is drawn the same way, so a real change still shows.
 - `<scene>-<width>.gif` is made for scenes with `record: true`. Viewport screenshots are sampled while the steps run, then encoded with `gifenc`. A GIF over 5 MB is re-encoded smaller; if it still does not fit, the scene fails.
 - `manifest.json` lists every shot, its warnings and any error. The exit code is 1 if any scene failed.
 

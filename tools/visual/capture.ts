@@ -5,7 +5,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { landsElsewhere, pageDirs } from "./affected.ts";
 import { stubAuth } from "./auth.ts";
 import { notOnBase, skipsOnBase } from "./base-scenes.ts";
-import { logsDir, shotContextOptions, watchShot, workerProblem } from "./css-net.ts";
+import { logsDir, SHOT_BROWSER, shotContextOptions, watchShot, workerProblem } from "./css-net.ts";
 import { messageOf } from "./errors.ts";
 import { type Frame, framesToGif } from "./gif.ts";
 import { CAPTURE_NOW, pinHistoryRoute } from "./history.ts";
@@ -116,7 +116,7 @@ async function writeGif(result: ShotResult, frames: Frame[]): Promise<void> {
 async function writePng(page: Page, result: ShotResult, fullPage: boolean): Promise<void> {
   const name = `${result.scene}-${result.width}.png`;
   try {
-    await page.screenshot({ path: join(outDir, name), fullPage });
+    await page.screenshot({ path: join(outDir, name), fullPage, animations: "disabled" });
     result.png = name;
   } catch (err) {
     const reason = `screenshot: ${messageOf(err)}`;
@@ -224,7 +224,7 @@ async function main(): Promise<number> {
     ? { url: values.url, stop: async () => {} }
     : await bootStack(resolve(values.root), log);
   caddyLogs = stack.caddyLogs;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(SHOT_BROWSER);
   const results: ShotResult[] = [];
   let warnings: string[] = [];
   try {
