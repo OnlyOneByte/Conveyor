@@ -1,7 +1,7 @@
 import { REACH, toastOnMake } from "../reach.ts";
 import type { Scene } from "../scene.ts";
 
-const STL = [
+export const STL = [
   "solid bin",
   "facet normal 0 0 1",
   "outer loop",

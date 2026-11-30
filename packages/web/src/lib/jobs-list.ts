@@ -39,6 +39,7 @@ export interface Row {
   time: string;
   at: number;
   request: JobHistoryEntry["request"] | undefined;
+  landed?: boolean;
 }
 
 export interface Group {

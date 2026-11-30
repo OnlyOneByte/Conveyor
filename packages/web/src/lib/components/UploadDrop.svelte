@@ -1,5 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from "svelte";
+  import { announce } from "#lib/announce.js";
+  import { type Drag, dragKind, isStl } from "#lib/drag-file.js";
   import { fileSize } from "#lib/make.js";
   import type { Size } from "#lib/stl-size.js";
   import ErrorDetails from "./ErrorDetails.svelte";
@@ -17,23 +19,35 @@
 
   $: fileName = file?.name ?? "";
   $: size = file?.size ?? 0;
-  let over = false;
+  let drag: Drag = null;
+  let took = false;
   let picks = 0;
   let input: HTMLInputElement;
 
-  function take(file: File | null | undefined) {
-    over = false;
+  function take(file: File | null | undefined, dropped = false) {
+    drag = null;
     if (!file) return;
     picks += 1;
+    if (dropped && isStl(file.name)) {
+      took = true;
+      void announce(`Uploading ${file.name}.`);
+    }
     dispatch("file", file);
+  }
+
+  function leave(event: DragEvent) {
+    const [box, to] = [event.currentTarget, event.relatedTarget];
+    if (!(box instanceof Node && to instanceof Node && box.contains(to))) drag = null;
   }
 </script>
 
 <div class="up">
 <label
-  class="drop" class:over class:ready
-  on:dragover|preventDefault={() => (over = true)} on:dragleave={() => (over = false)}
-  on:drop|preventDefault={(event) => take(event.dataTransfer?.files?.[0])}
+  class="drop" class:over={drag === "stl"} class:wrong={drag === "wrong"} class:ready class:took
+  on:dragenter|preventDefault={(event) => (drag = dragKind(event.dataTransfer))}
+  on:dragover|preventDefault={(event) => (drag ??= dragKind(event.dataTransfer))}
+  on:dragleave={leave} on:animationend={() => (took = false)}
+  on:drop|preventDefault={(event) => take(event.dataTransfer?.files?.[0], true)}
 >
   <input
     type="file" accept=".stl" aria-describedby={error ? "upload-error" : undefined}
@@ -41,7 +55,11 @@
     bind:this={input}
     on:change={(event) => (take(event.currentTarget.files?.[0]), (event.currentTarget.value = ""))}
   />
-  {#if uploading}
+  {#if drag === "stl"}
+    <b>Drop to upload</b><span>Let go anywhere in this box.</span>
+  {:else if drag === "wrong"}
+    <b>That isn't an STL file</b><span>Drop a file whose name ends in .stl.</span>
+  {:else if uploading}
     <b>Uploading {fileName}…</b>
   {:else if ready}
     <b>{fileName}</b><span>{fileSize(size)} · ready to print. Drop another file to replace it.</span>
@@ -79,8 +97,19 @@
     padding: var(--s5); border: 2px dashed var(--field-line); border-radius: var(--r-card);
     background: var(--paper); text-align: center; cursor: pointer;
   }
-  .drop.over { border-color: var(--ink); }
-  @media (hover: hover) { .drop:hover { border-color: var(--ink); } }
+  .drop {
+    transition: border-color var(--t-fast), background-color var(--t-fast), box-shadow var(--t-fast),
+      translate var(--t-fast);
+  }
+  .drop.over {
+    border-color: var(--accent); background: var(--sunk); box-shadow: var(--lift-hi);
+    translate: 0 calc(-1 * var(--s0));
+  }
+  .drop.wrong { border-color: var(--err); background: var(--sunk); }
+  .drop.wrong b { color: var(--err); }
+  .drop.took { animation: took var(--t-move) var(--ease-pop); }
+  @keyframes took { from { scale: 0.97; } }
+  @media (hover: hover) { .drop:hover:not(.over, .wrong) { border-color: var(--ink); } }
   .drop:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
   .drop.ready { border-style: solid; border-color: var(--ok); }
   b { font-size: var(--fs-section); overflow-wrap: anywhere; }

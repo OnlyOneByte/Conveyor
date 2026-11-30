@@ -70,8 +70,16 @@ export function createJobsView(day: () => string | null) {
     const { live, catalog } = get(view);
     const was = new Set(live.map((row) => row.id));
     const next = views.map((v) => liveRow(v, catalog, Date.now()));
-    set({ live: next });
-    if ([...was].some((id) => !next.some((row) => row.id === id))) await refresh().catch(markDown);
+    const gone = new Set([...was].filter((id) => !next.some((row) => row.id === id)));
+    if (!gone.size) {
+      set({ live: next });
+      return;
+    }
+    await refresh().catch(markDown);
+    const settled = get(view).settled.map((row) =>
+      gone.has(row.id) ? { ...row, landed: true } : row,
+    );
+    set({ live: next, settled });
   }
 
   async function load() {
