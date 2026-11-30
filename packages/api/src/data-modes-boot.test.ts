@@ -14,7 +14,6 @@ async function firstStart(data: string, whileRunning: () => void = () => {}): Pr
   const api = await bootApi(root, {
     CONVEYOR_AUTH: "disabled",
     CONVEYOR_QUEUE: "sqlite",
-    CONVEYOR_QUEUE_UNSTABLE: "1",
     DB_PATH: join(data, "conveyor.db"),
     DATA_DIR: data,
   });

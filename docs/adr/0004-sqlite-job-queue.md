@@ -11,7 +11,7 @@ Every job runs through BullMQ on Redis, and Redis also carries the status bus, t
 
 - **Move the queue and its four side roles into the shared SQLite database.** Leases live on the `jobs` row and are fenced by a token, so a worker that lost its lease writes nothing. Live status goes to a `job_events` table that the api polls.
 - **Never resubmit on an unknown outcome.** The queue records a durable intent before `submit()` and a marker after it. A job with neither is requeued, a job with the marker is resumed, and a job with only the intent fails and holds the printer until an operator releases it.
-- **Roll out behind a flag.** `CONVEYOR_QUEUE=sqlite` plus `CONVEYOR_QUEUE_UNSTABLE=1` selects the new path. Redis stays the default until the importer lands, then the Redis path is deleted.
+- **Roll out behind a flag.** `CONVEYOR_QUEUE=sqlite` plus `CONVEYOR_QUEUE_UNSTABLE=1` selected the new path while it was built. Since #19 `sqlite` is the default, the unstable flag is gone, and Redis is opt-in with `CONVEYOR_QUEUE=redis` until the Redis path is deleted. Instead of the importer, the worker refuses to start while the other queue still holds jobs.
 
 ## Consequences
 

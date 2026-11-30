@@ -9,7 +9,6 @@ const dir = mkdtempSync(join(tmpdir(), "conveyor-api-sessions-"));
 const PASSWORD = "sessions-test-password";
 const env = (password: string) => ({
   CONVEYOR_QUEUE: "sqlite",
-  CONVEYOR_QUEUE_UNSTABLE: "1",
   CONVEYOR_AUTH: "enabled",
   CONVEYOR_PASSWORD: password,
   CONVEYOR_AUTH_SECRET: "sessions-test-secret-sessions-test-secret",

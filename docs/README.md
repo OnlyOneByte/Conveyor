@@ -51,7 +51,7 @@ Proposals reviewed before any code lands. Once accepted, a design's decision is 
 
 | Design | Status |
 |---|---|
-| [design/sqlite-queue.md](design/sqlite-queue.md) | Accepted, in progress: a job queue in SQLite behind `CONVEYOR_QUEUE=sqlite`; Redis is still the default (#5) |
+| [design/sqlite-queue.md](design/sqlite-queue.md) | Accepted, in progress: the job queue in SQLite, the default since #19; Redis is opt-in with `CONVEYOR_QUEUE=redis` (#5) |
 | [design/track-ui.md](design/track-ui.md) | Accepted, built: the UI rewrite's tokens, IA and Track rail, with [a mockup](design/track-mockup.html); the belt and rail ship in `packages/web` (#49) |
 | [design/sign-in-mockup.html](design/sign-in-mockup.html) | Built: the sign-in screen and error pages (#371) |
 | [design/job-detail-mockup.html](design/job-detail-mockup.html) | Built: the job detail page (#388; mockup #377) |

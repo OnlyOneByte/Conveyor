@@ -30,10 +30,10 @@ flowchart LR
 
 ### Queue modes
 
-This page shows the default, `CONVEYOR_QUEUE=redis`. With `CONVEYOR_QUEUE=sqlite` plus
-`CONVEYOR_QUEUE_UNSTABLE=1`, the api and the worker run jobs from the `jobs` table instead: the worker claims a
-leased row, live status goes to `job_events`, and the api polls that table for `/jobs/:id/ws`. Redis is not
-used for jobs in that mode. Both services must get the same value. The rollout is in
+The default, `CONVEYOR_QUEUE=sqlite`, runs jobs from the `jobs` table: the worker claims a leased row, live
+status goes to `job_events`, and the api polls that table for `/jobs/:id/ws`. Redis isn't used and doesn't
+run. The diagrams on this page show the opt-in `CONVEYOR_QUEUE=redis`, where BullMQ on Redis carries the queue
+and the status bus instead. Both services must get the same value. The rollout is in
 [design/sqlite-queue.md](design/sqlite-queue.md), and the code as built in
 [modules/worker.md](modules/worker.md).
 

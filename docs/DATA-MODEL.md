@@ -7,16 +7,16 @@ What Conveyor persists, where, and why. Two stores with a clean split of duties.
 | Store | Holds | Why |
 |---|---|---|
 | **SQLite** (file on the `/data` volume) | Durable config + job history: `printers`, `profiles`, `jobs`, plus `job_events`, `sessions` and `meta` | Self-hosted single-node app; a file DB needs no extra service, backs up by copying one file, and is plenty fast for this scale. |
-| **Redis** (default queue, `CONVEYOR_QUEUE=redis`) | Live job state + status pub/sub (BullMQ queue, `job:<id>` snapshot, `job:<id>:status` channel) | Ephemeral, high-churn, fan-out to many WS clients. Already present for the queue. Not used for jobs in SQLite mode. |
+| **Redis** (opt-in queue, `CONVEYOR_QUEUE=redis`) | Live job state + status pub/sub (BullMQ queue, `job:<id>` snapshot, `job:<id>:status` channel) | Ephemeral, high-churn, fan-out to many WS clients. Runs only in Redis mode; the default SQLite mode doesn't start it. |
 | **Filesystem** (`/data/<jobId>/`) | Artifacts: `model.stl`, `model.gcode`, `engine.log` | Large binaries don't belong in a DB; stages pass `{path}` handles (ADR 0001). |
 | **`/profiles/*`** (read-only mount) | Bundled slicer profile **defaults** (Orca machine/filament/process JSON, PrusaSlicer `.ini`) | Curated by the operator, version-controlled outside the app, mounted read-only. These are the *defaults* and the reset target; a user's edits live in SQLite (below), never on this mount. |
 
-**Rule of thumb, Redis mode (the default):** Redis is the *live* truth for an in-flight job; SQLite is
+**Rule of thumb, Redis mode:** Redis is the *live* truth for an in-flight job; SQLite is
 the *durable* truth for config and finished jobs. On a terminal state the worker writes the final `Job`
 row to SQLite; the Redis `job:<id>` snapshot and `job:<id>:seq` counter expire 7 days after the job settles
 (`JOB_KEY_TTL_SECONDS`), and a live job's never do.
 
-**SQLite mode** (`CONVEYOR_QUEUE=sqlite` plus `CONVEYOR_QUEUE_UNSTABLE=1`): the `jobs` row is inserted at
+**SQLite mode** (the default, `CONVEYOR_QUEUE=sqlite`): the `jobs` row is inserted at
 enqueue and is the one truth for queue state, live status and history; live events go to `job_events`.
 See [design/sqlite-queue.md](design/sqlite-queue.md).
 

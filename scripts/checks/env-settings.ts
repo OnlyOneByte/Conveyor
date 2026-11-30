@@ -14,7 +14,6 @@ const SETTING_PREFIX = /^(CONVEYOR|ELEGOO|MOONRAKER|PRINTER|UPLOAD|MAX_UPLOAD|WO
 
 export const SHARED_READERS: Record<string, Service[]> = {
   CONVEYOR_QUEUE: ["api", "worker"],
-  CONVEYOR_QUEUE_UNSTABLE: ["api", "worker"],
   CONVEYOR_SECRETS_KEY: ["api", "worker"],
   CONVEYOR_RETENTION_DAYS: ["api", "worker"],
   PRINTER_ADDRESS_ALLOW: ["api", "worker"],

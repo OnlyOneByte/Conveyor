@@ -11,7 +11,6 @@ let api: BootedApi;
 beforeAll(async () => {
   api = await bootApi(dir, {
     CONVEYOR_QUEUE: "sqlite",
-    CONVEYOR_QUEUE_UNSTABLE: "1",
     CONVEYOR_PASSWORD: PASSWORD,
     CONVEYOR_AUTH_SECRET: "x".repeat(32),
   });

@@ -4,17 +4,14 @@ import { join } from "node:path";
 import { queueMode } from "./queue-mode.ts";
 
 describe("queueMode", () => {
-  test("defaults to redis", () => {
-    expect(queueMode({})).toBe("redis");
-    expect(queueMode({ CONVEYOR_QUEUE: "" })).toBe("redis");
+  test("defaults to sqlite", () => {
+    expect(queueMode({})).toBe("sqlite");
+    expect(queueMode({ CONVEYOR_QUEUE: "" })).toBe("sqlite");
   });
 
-  test("refuses sqlite until CONVEYOR_QUEUE_UNSTABLE=1 is set", () => {
-    expect(() => queueMode({ CONVEYOR_QUEUE: "sqlite" })).toThrow("CONVEYOR_QUEUE_UNSTABLE=1");
-    expect(() => queueMode({ CONVEYOR_QUEUE: "sqlite", CONVEYOR_QUEUE_UNSTABLE: "" })).toThrow(
-      "CONVEYOR_QUEUE_UNSTABLE=1",
-    );
-    expect(queueMode({ CONVEYOR_QUEUE: "sqlite", CONVEYOR_QUEUE_UNSTABLE: "1" })).toBe("sqlite");
+  test("runs redis only when asked, and needs no other flag for either", () => {
+    expect(queueMode({ CONVEYOR_QUEUE: "redis" })).toBe("redis");
+    expect(queueMode({ CONVEYOR_QUEUE: "sqlite" })).toBe("sqlite");
   });
 
   test("refuses an unknown mode", () => {
@@ -26,13 +23,12 @@ describe("the compose file", () => {
   const compose = readFileSync(join(import.meta.dir, "../../../docker-compose.yml"), "utf8");
   const service = (name: string) =>
     compose.split(/\n {2}(?=\w[\w-]*:\n)/).find((s) => s.startsWith(`${name}:`));
-  const passed = (name: string, fallback: string) => `- ${name}=\${${name}:-${fallback}}`;
 
   test.each(["api", "worker"])(
-    "passes the one CONVEYOR_QUEUE value, redis by default, to %s",
+    "passes the one CONVEYOR_QUEUE value, sqlite by default, to %s",
     (name) => {
-      expect(service(name)).toContain(passed("CONVEYOR_QUEUE", "redis"));
-      expect(service(name)).toContain(passed("CONVEYOR_QUEUE_UNSTABLE", ""));
+      expect(service(name)).toContain(`- CONVEYOR_QUEUE=\${CONVEYOR_QUEUE:-sqlite}`);
+      expect(service(name)).not.toContain("CONVEYOR_QUEUE_UNSTABLE");
     },
   );
 
@@ -42,4 +38,8 @@ describe("the compose file", () => {
       expect(service(name)).toContain("redis: { condition: service_healthy, required: false }");
     },
   );
+
+  test("starts redis only with the redis profile", () => {
+    expect(service("redis")).toContain('profiles: ["redis"]');
+  });
 });

@@ -1,7 +1,7 @@
 # packages/worker
 
-The worker that drives a job through generate, slice and transport, on BullMQ by default or on the SQLite queue
-when `CONVEYOR_QUEUE=sqlite` ([main.ts and mode.ts](#maints-and-modets)). Code in this package carries no
+The worker that drives a job through generate, slice and transport, on the SQLite queue by default or on BullMQ
+when `CONVEYOR_QUEUE=redis` ([main.ts and mode.ts](#maints-and-modets)). Code in this package carries no
 comments; the reasons behind it live here, one section per file.
 
 ## Dockerfile
@@ -35,7 +35,7 @@ Engine verification details: [archive/M1-WORKER-ENGINES.md](../archive/M1-WORKER
 ## main.ts and mode.ts
 
 `main.ts` is the image's entry point. It picks the queue with `queueMode` from `@conveyor/shared`, which reads
-`CONVEYOR_QUEUE` (`redis`, the default, or `sqlite`), logs it, and starts `startRedisWorker` (`index.ts`, BullMQ) or `startSqliteWorker`. That work is `startWorker(env)`, which tests call in process; only the image's run of the file exits on an error and installs the signal handlers. Anything else exits with
+`CONVEYOR_QUEUE` (`sqlite`, the default, or `redis`), logs it, and starts `startRedisWorker` (`index.ts`, BullMQ) or `startSqliteWorker`. That work is `startWorker(env)`, which tests call in process; only the image's run of the file exits on an error and installs the signal handlers. Anything else exits with
 code 1. Before it opens the database it also checks `CONVEYOR_RETENTION_DAYS` (`retentionDays`),
 `CONVEYOR_ENGINE_TIMEOUT_MS` (`engineTimeoutMs`) and the Elegoo settings `ELEGOO_START_TIMEOUT_MS`,
 `ELEGOO_STATUS_TIMEOUT_MS` and `ELEGOO_WS_PORT` (`checkPluginSettings` from `@conveyor/plugin-registry`), and
@@ -50,18 +50,30 @@ installed with `process.once`, so a second signal during the grace period kills 
 mode a job caught between intent and marker is then failed by the reaper with its printer held, as for any crash
 in that window. In `redis` mode a killed job stalls, BullMQ fails it and the Redis reaper records it with
 `ORPHAN_REASON`, with no hold ([redis-reaper.ts](#redis-reaperts)).
-`sqlite` also exits with code 1 unless `CONVEYOR_QUEUE_UNSTABLE=1` is set, while the SQLite queue is still
-experimental. The api reads the flag through the same `queueMode`, so the two cannot parse it differently.
-Compose passes one `${CONVEYOR_QUEUE:-redis}` and one `${CONVEYOR_QUEUE_UNSTABLE:-}` to both the api and the
-worker, so in a normal install they always run the same queue; `queue-mode.test.ts` checks both services.
+The api reads the mode through the same `queueMode`, so the two cannot parse it differently. Compose passes one
+`${CONVEYOR_QUEUE:-sqlite}` to both the api and the worker, so in a normal install they always run the same
+queue, and starts the `redis` service only with the `redis` profile; `queue-mode.test.ts` checks both.
 
 Before it starts either loop, `main.ts` asks `strandedJobs` (`stranded.ts`) whether the other queue still holds
 work. In `redis` mode it counts unsettled rows in the SQLite `jobs` table. Redis mode writes only settled rows, so
-any other row was left by the SQLite queue. In `sqlite` mode, when `REDIS_URL` is set, it counts BullMQ's waiting,
-delayed, prioritized, active and waiting-children jobs in `conveyor-jobs`, giving Redis
-`REDIS_CHECK_MS` (3 s) to answer. A count above zero exits with code 1 and a message naming the count and the mode
-to switch back to ([self-hosting.md](../self-hosting.md#switching-the-job-queue)). A Redis that can't be reached
-logs a warning and the worker starts, because the SQLite queue doesn't need Redis.
+any other row was left by the SQLite queue. In `sqlite` mode it counts BullMQ's waiting, delayed, prioritized,
+active and waiting-children jobs in `conveyor-jobs`, giving Redis `REDIS_CHECK_MS` (3 s) to answer. A count above
+zero exits with code 1 and a message naming the count and the mode to switch back to
+([self-hosting.md](../self-hosting.md#switching-the-job-queue)).
+
+Each start that passes records its mode in the `queue_mode` row of `meta`, and `lastQueueMode` reads it back. In
+`sqlite` mode that row decides what happens when Redis can't be asked. Redis is counted whenever `REDIS_URL` is set
+and Redis answers, whatever the row says, so a switch back from `redis` still refuses while Redis holds jobs:
+
+| `queue_mode` | The database | In `sqlite` mode |
+| --- | --- | --- |
+| `sqlite` | any | Redis is counted if it answers; one that can't be reached, or no `REDIS_URL`, logs a warning or nothing and the worker starts |
+| `redis` | any | Redis must answer with nothing waiting, or the worker exits 1 |
+| none | a settled row with no `job_events` of its own, newer than every event (what Redis mode writes), or no `job_events` at all with a `worker_heartbeat` or `retention:started_at` row (an earlier worker ran, but no SQLite job has events) | the same as `redis` |
+| none | anything else (fresh, or a SQLite-queue install from before the marker) | the same as `sqlite` |
+
+So an upgraded Redis-mode install can't start the SQLite queue while Redis is down and holding jobs. Its
+refusal says to start Redis once (`docker compose --profile redis up -d`) or to keep `CONVEYOR_QUEUE=redis`.
 
 In both modes `main.ts` starts `startHeartbeat` (`heartbeat.ts`). It writes `{ at, engines }` to the
 `worker_heartbeat:<id>` row of the `meta` table at start and every 15 seconds. `<id>` is `CONVEYOR_WORKER_ID`, or
