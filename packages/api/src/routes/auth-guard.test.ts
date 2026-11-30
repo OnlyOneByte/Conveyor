@@ -4,12 +4,13 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { authStatusSchema } from "@conveyor/shared/auth-status";
+import { inheritedEnv } from "../../../shared/test/helpers/env.ts";
 import { job, jobRows, login } from "../../test/helpers/booted-api.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-api-guard-"));
 const api = Bun.spawn([process.execPath, join(import.meta.dir, "..", "index.ts")], {
   env: {
-    ...process.env,
+    ...inheritedEnv(),
     CONVEYOR_AUTH: "enabled",
     CONVEYOR_PASSWORD: "guard-test-password",
     CONVEYOR_AUTH_SECRET: "guard-test-secret-guard-test-secret!",

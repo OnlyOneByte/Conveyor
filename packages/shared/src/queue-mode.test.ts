@@ -35,4 +35,11 @@ describe("the compose file", () => {
       expect(service(name)).toContain(passed("CONVEYOR_QUEUE_UNSTABLE", ""));
     },
   );
+
+  test.each(["api", "worker"])(
+    "lets %s start without the redis service, which the sqlite queue never uses",
+    (name) => {
+      expect(service(name)).toContain("redis: { condition: service_healthy, required: false }");
+    },
+  );
 });

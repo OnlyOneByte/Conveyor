@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { JOB_QUEUE } from "@conveyor/shared";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
+import { inheritedEnv } from "../../../shared/test/helpers/env.ts";
 import { type BootedApi, bootApi, job } from "../../test/helpers/booted-api.ts";
 
 const url = process.env.REDIS_URL;
@@ -66,7 +67,8 @@ describe.skipIf(!url)("cancelling a running job on the Redis queue", () => {
     worker = Bun.spawn([process.execPath, WORKER], {
       cwd: dir,
       env: {
-        ...process.env,
+        ...inheritedEnv(),
+        CONVEYOR_QUEUE: "redis",
         CONVEYOR_ENGINE_STUB: "",
         REDIS_URL: redisUrl,
         DB_PATH: join(dir, "conveyor.db"),

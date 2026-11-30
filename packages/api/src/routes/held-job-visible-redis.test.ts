@@ -8,6 +8,7 @@ import { holdPrinter } from "@conveyor/shared/queue";
 import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { z } from "zod";
+import { inheritedEnv } from "../../../shared/test/helpers/env.ts";
 import { type BootedApi, bootApi, job } from "../../test/helpers/booted-api.ts";
 
 const url = process.env.REDIS_URL;
@@ -100,7 +101,8 @@ describe.skipIf(!url)("a job waiting on a printer hold on the Redis queue", () =
     worker = Bun.spawn([process.execPath, WORKER], {
       cwd: dir,
       env: {
-        ...process.env,
+        ...inheritedEnv(),
+        CONVEYOR_QUEUE: "redis",
         CONVEYOR_ENGINE_STUB: "1",
         REDIS_URL: redisUrl,
         DB_PATH: join(dir, "conveyor.db"),

@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inheritedEnv } from "../../../shared/test/helpers/env.ts";
 import { bootApi } from "../../test/helpers/booted-api.ts";
 
 const dirs: string[] = [];
@@ -51,7 +52,7 @@ describe("booting with a CONVEYOR_ALLOWED_HOSTS entry that isn't a host", () => 
       cmd: [process.execPath, join(import.meta.dir, "..", "index.ts")],
       cwd: dir,
       env: {
-        ...process.env,
+        ...inheritedEnv(),
         CONVEYOR_AUTH: "disabled",
         CONVEYOR_HOST: "127.0.0.1",
         PORT: "0",

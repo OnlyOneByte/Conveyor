@@ -102,6 +102,7 @@ describe.skipIf(!url)("the api on the Redis queue across Redis restarts", () => 
     admin = new Redis(isolated());
     await admin.flushdb();
     api = await bootApi(dir, {
+      CONVEYOR_QUEUE: "redis",
       CONVEYOR_AUTH: "disabled",
       REDIS_URL: isolated(String(redis.port)),
     });

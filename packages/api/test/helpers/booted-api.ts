@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
+import { inheritedEnv } from "../../../shared/test/helpers/env.ts";
 
 export const job = {
   generator: { id: "gridfinity", params: {} },
@@ -35,7 +36,7 @@ export async function bootApi(dir: string, env: Record<string, string>): Promise
   const api = Bun.spawn([process.execPath, join(import.meta.dir, "..", "..", "src", "index.ts")], {
     cwd: dir,
     env: {
-      ...process.env,
+      ...inheritedEnv(),
       CONVEYOR_HOST: "127.0.0.1",
       PORT: "0",
       DB_PATH: join(dir, "conveyor.db"),
