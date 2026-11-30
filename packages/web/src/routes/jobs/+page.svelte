@@ -30,7 +30,7 @@
   let root: HTMLElement;
   let waited = false;
 
-  $: ({ filter, live, settled, counts, loaded, down, more, since } = $view);
+  $: ({ filter, live, settled, counts, loaded, down, more, since, fetching } = $view);
   $: groups = groupRows(
     filter === "all" || filter === "live" ? live : [],
     filter === "live" ? [] : settled,
@@ -74,6 +74,14 @@
     await view.poll();
   }
 
+  async function older() {
+    const first = rows.length;
+    await view.older();
+    await tick();
+    if (document.activeElement === document.body)
+      root.querySelector<HTMLElement>(`[data-id="${CSS.escape(rows[first]?.id ?? "")}"]`)?.focus();
+  }
+
   const ask = (row: Row | undefined) => {
     if (row && canCancel(row)) [asking, confirming] = [row, true];
     else void announce("Only a job on the belt can be canceled.", "polite");
@@ -112,7 +120,7 @@
   {#if loaded && !down && !rows.length}<JobsState kind="empty" {filter} today={since !== undefined} />
   {:else if rows.length}
     <div class={waited ? "lands" : "enter"}><JobList {groups} selected={current?.id} pick={(id) => (chosen = id)} /></div>
-    {#if more && filter !== "live"}<button class="btn older" type="button" on:click={view.older}>Show older jobs</button>{/if}
+    {#if more && filter !== "live"}<button class="btn older" type="button" aria-busy={fetching} on:click={older}>{fetching ? "Loading older jobs…" : "Show older jobs"}</button>{/if}
     {#if $singleKeyShortcuts}<p class="keys"><kbd>J</kbd> <kbd>K</kbd> move <kbd>↵</kbd> open <kbd>C</kbd> cancel <kbd>R</kbd> retry <kbd>/</kbd> filter</p>{/if}
   {/if}
 </section>
@@ -132,6 +140,7 @@
   .pill { display: inline-flex; align-items: center; gap: var(--s2); padding: 0 var(--s4); border: 1.5px solid var(--line-2); border-radius: var(--r-pill); background: transparent; color: var(--ink); font: 600 var(--fs-body) var(--display); white-space: nowrap; cursor: pointer; }
   .pill[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
   .n { font: 500 var(--fs-mono) var(--mono); }
+  .older[aria-busy="true"] { cursor: progress; color: var(--muted); }
   .older { justify-self: start; min-height: var(--tap); padding: 0 var(--s4); font-size: var(--fs-body); text-decoration: none; }
   .keys, .today { margin: 0; color: var(--muted); font-size: var(--fs-chip); }
   @media (max-width: 759px) { .keys { display: none; } }
