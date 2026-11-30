@@ -485,13 +485,13 @@ In `sqlite` mode, an install that has run the Redis queue must reach Redis and f
 refusing to start: this install ran the redis queue before, and Redis can't be reached (getaddrinfo ENOTFOUND redis), so the worker can't check it for jobs CONVEYOR_QUEUE=sqlite would never run. Start Redis once (docker compose --profile redis up -d) so the worker can check it, or set CONVEYOR_QUEUE=redis to keep the Redis queue
 ```
 
-`docker compose --profile redis up -d --wait` starts Redis next to the rest. The worker's next try finds the queue empty, records that this install now runs the SQLite queue, and starts. From then on it doesn't ask Redis again, so `docker compose stop redis` is safe. A fresh install has never run Redis and starts without it.
+`docker compose --profile redis up -d --wait` starts Redis next to the rest. The worker's next try finds the queue empty, records that this install now runs the SQLite queue, and starts. From then on it doesn't need Redis, so `docker compose stop redis` is safe: it still counts Redis's jobs whenever Redis answers, and starts with a warning when Redis isn't running. A fresh install has never run Redis and starts without it.
 
 Compose restarts the worker after each refusal, with a growing delay, so it shows as restarting and the message repeats in `docker compose logs worker`. The api keeps running in the new mode meanwhile and still accepts jobs, which wait in the new queue. Those block the way back: the old mode's worker counts them and refuses in turn. So don't submit jobs until the switch has finished. If some were submitted, cancel them before switching back. After a switch to `sqlite`, they're under **Jobs › On the belt**, and the api cancels a queued job with no worker running. After a switch to `redis`, a queued job doesn't show anywhere until a worker takes it, so cancel it by id with `POST /api/jobs/<id>/cancel`. With a login set, that call needs your session, so run it from the browser you're signed in with: on any Conveyor page, open the developer console and run `fetch("/api/jobs/<id>/cancel", { method: "POST" })`. The id is the `job=` value in Make's address after Print. Then set the old value back, let the old queue's jobs finish or cancel them, and switch again.
 
 ## Upgrading to the release with the SQLite queue as the default
 
-This release makes the SQLite queue the default and leaves Redis out of the default stack. Every install from an earlier release ran the Redis queue, unless its `.env` set `CONVEYOR_QUEUE=sqlite`. Upgrading can't lose a queued job: the worker refuses to start until it has checked Redis. Choose one path before you upgrade.
+This release makes the SQLite queue the default and leaves Redis out of the default stack. Every install from an earlier release ran the Redis queue, unless its `.env` set `CONVEYOR_QUEUE=sqlite`. The worker refuses to start until it has checked Redis, so upgrading doesn't lose a queued job. The one exception is an install whose worker never finished a job and has run for less than an hour: step 1 below, an empty belt, covers it. Choose one path before you upgrade.
 
 **Keep the Redis queue.** Add both lines to `.env`, then upgrade as usual:
 
@@ -509,7 +509,7 @@ COMPOSE_PROFILES=redis
 
 The Redis volume, `conveyor_redis_data`, is no longer used. Keep it until you're sure you won't roll back.
 
-**Already on the SQLite queue** (`CONVEYOR_QUEUE=sqlite` in `.env`): remove `CONVEYOR_QUEUE_UNSTABLE`, which is no longer read. If the worker still asks for Redis, its database only has finished jobs older than a week: run step 3 once.
+**Already on the SQLite queue** (`CONVEYOR_QUEUE=sqlite` in `.env`): remove `CONVEYOR_QUEUE_UNSTABLE`, which is no longer read. If the worker still asks for Redis, its database has no job events from the last week: run step 3 once.
 
 **To roll back** to the previous release, add the two Redis lines to `.env` first, since the previous release's default is Redis. The previous release refuses `CONVEYOR_QUEUE=sqlite` without `CONVEYOR_QUEUE_UNSTABLE=1`.
 

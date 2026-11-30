@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { dbRecordJob } from "@conveyor/shared/db";
+import { dbRecordJob, dbWriteWorkerHeartbeat } from "@conveyor/shared/db";
 import { type QueueHarness, queueHarness } from "../../shared/test/helpers/index.ts";
 import { lastQueueMode, strandedJobs } from "./stranded";
 
@@ -14,15 +14,18 @@ const down = async () => {
 };
 const quiet = () => {};
 
-const withHistory = () => {
-  h = queueHarness();
-  dbRecordJob(h.db, {
-    id: "old",
+const recordRedisJob = (db: QueueHarness["db"], id: string) =>
+  dbRecordJob(db, {
+    id,
     generatorId: "gridfinity",
     printerId: "p1",
     profileId: "orca/klipper-pla-0.2",
     state: "done",
   });
+
+const withHistory = () => {
+  h = queueHarness();
+  recordRedisJob(h.db, "old");
   return h;
 };
 
@@ -39,13 +42,38 @@ describe("the queue mode the worker last ran", () => {
     expect(lastQueueMode(h.db)).toBe("sqlite");
   });
 
-  test("once sqlite has started, a restart doesn't ask Redis again", async () => {
+  test("once sqlite has started, a restart doesn't need Redis", async () => {
     const db = withHistory().db;
     expect(
       await strandedJobs("sqlite", db, { REDIS_URL: "redis://r" }, quiet, async () => 0),
     ).toBeNull();
     expect(await strandedJobs("sqlite", db, {}, quiet, never)).toBeNull();
     expect(await strandedJobs("sqlite", db, { REDIS_URL: "redis://r" }, quiet, down)).toBeNull();
+  });
+
+  test("once sqlite has started, a Redis that answers with jobs still refuses the start", async () => {
+    h = queueHarness();
+    const env = { REDIS_URL: "redis://r" };
+    expect(await strandedJobs("sqlite", h.db, env, quiet, async () => 0)).toBeNull();
+    expect(await strandedJobs("sqlite", h.db, env, quiet, async () => 3)).toContain(
+      "3 job(s) are still waiting or running in the redis queue",
+    );
+  });
+});
+
+describe("switching sqlite to redis and back", () => {
+  test("refuses the way back while the Redis-mode api left jobs in Redis", async () => {
+    h = queueHarness();
+    const env = { REDIS_URL: "redis://r" };
+    expect(await strandedJobs("sqlite", h.db, env, quiet, async () => 0)).toBeNull();
+    h.enqueue("a");
+    expect(await strandedJobs("redis", h.db, env, quiet, never)).toContain(
+      "1 job(s) are still waiting or running in the sqlite queue",
+    );
+    expect(lastQueueMode(h.db)).toBe("sqlite");
+    expect(await strandedJobs("sqlite", h.db, env, quiet, async () => 2)).toContain(
+      "2 job(s) are still waiting or running in the redis queue",
+    );
   });
 });
 
@@ -79,6 +107,30 @@ describe("upgrading an install that ran the redis queue", () => {
     expect(said).toContain("this install ran the redis queue before");
   });
 
+  test("refuses when an earlier worker ran but no job has settled yet", async () => {
+    h = queueHarness();
+    dbWriteWorkerHeartbeat(h.db, "w1", { at: Date.now(), engines: {} });
+    const said = await strandedJobs("sqlite", h.db, { REDIS_URL: "redis://r" }, quiet, down);
+    expect(said).toContain("this install ran the redis queue before");
+  });
+
+  test("refuses when only the retention clock shows an earlier worker", async () => {
+    h = queueHarness();
+    h.db.run("INSERT INTO meta (key, value) VALUES ('retention:started_at', '1')");
+    const said = await strandedJobs("sqlite", h.db, {}, quiet, never);
+    expect(said).toContain("REDIS_URL is unset");
+  });
+
+  test("refuses when Redis jobs settled after an earlier stint on the sqlite queue", async () => {
+    h = queueHarness();
+    h.enqueue("a");
+    h.set("a", "state = 'done'");
+    h.db.run("UPDATE job_events SET at = 1");
+    recordRedisJob(h.db, "later");
+    const said = await strandedJobs("sqlite", h.db, { REDIS_URL: "redis://r" }, quiet, down);
+    expect(said).toContain("this install ran the redis queue before");
+  });
+
   test("starts once Redis answers with nothing waiting", async () => {
     const db = withHistory().db;
     expect(
@@ -93,6 +145,17 @@ describe("an install that already ran the sqlite queue, from before the marker",
     h = queueHarness();
     h.enqueue("a");
     h.set("a", "state = 'done'");
+    dbWriteWorkerHeartbeat(h.db, "w1", { at: Date.now(), engines: {} });
+    h.db.run("INSERT INTO meta (key, value) VALUES ('retention:started_at', '1')");
+    expect(await strandedJobs("sqlite", h.db, {}, quiet, never)).toBeNull();
+  });
+
+  test("isn't taken for one when retention pruned an older job's events", async () => {
+    h = queueHarness();
+    h.enqueue("old");
+    h.set("old", "state = 'done', updated_at = 1");
+    h.db.run("DELETE FROM job_events WHERE job_id = 'old'");
+    h.enqueue("new");
     expect(await strandedJobs("sqlite", h.db, {}, quiet, never)).toBeNull();
   });
 });

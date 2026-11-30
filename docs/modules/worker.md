@@ -62,14 +62,15 @@ zero exits with code 1 and a message naming the count and the mode to switch bac
 ([self-hosting.md](../self-hosting.md#switching-the-job-queue)).
 
 Each start that passes records its mode in the `queue_mode` row of `meta`, and `lastQueueMode` reads it back. In
-`sqlite` mode that row decides whether Redis must be asked at all:
+`sqlite` mode that row decides what happens when Redis can't be asked. Redis is counted whenever `REDIS_URL` is set
+and Redis answers, whatever the row says, so a switch back from `redis` still refuses while Redis holds jobs:
 
 | `queue_mode` | The database | In `sqlite` mode |
 | --- | --- | --- |
-| `sqlite` | any | Redis isn't asked; the switch was already checked |
+| `sqlite` | any | Redis is counted if it answers; one that can't be reached, or no `REDIS_URL`, logs a warning or nothing and the worker starts |
 | `redis` | any | Redis must answer with nothing waiting, or the worker exits 1 |
-| none | settled rows and no `job_events` (what Redis mode writes, so an install from before the marker) | the same as `redis` |
-| none | anything else (fresh, or a SQLite-queue install from before the marker) | Redis is asked if `REDIS_URL` is set; one that can't be reached logs a warning and the worker starts |
+| none | a settled row with no `job_events` of its own, newer than every event (what Redis mode writes), or no `job_events` at all with a `worker_heartbeat` or `retention:started_at` row (an earlier worker ran, but no SQLite job has events) | the same as `redis` |
+| none | anything else (fresh, or a SQLite-queue install from before the marker) | the same as `sqlite` |
 
 So an upgraded Redis-mode install can't start the SQLite queue while Redis is down and holding jobs. Its
 refusal says to start Redis once (`docker compose --profile redis up -d`) or to keep `CONVEYOR_QUEUE=redis`.

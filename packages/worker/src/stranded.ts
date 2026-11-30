@@ -52,11 +52,15 @@ export function lastQueueMode(db: Database): QueueMode | null {
   return row?.value === "redis" || row?.value === "sqlite" ? row.value : null;
 }
 
-const hasRedisHistory = (db: Database) =>
+const ranRedisBefore = (db: Database) =>
   db
     .query(
-      `SELECT 1 FROM jobs WHERE state IN ('done', 'failed', 'canceled')
-        AND NOT EXISTS (SELECT 1 FROM job_events) LIMIT 1`,
+      `SELECT 1 WHERE EXISTS (
+          SELECT 1 FROM jobs WHERE state IN ('done', 'failed', 'canceled')
+            AND NOT EXISTS (SELECT 1 FROM job_events e WHERE e.job_id = jobs.id)
+            AND updated_at > (SELECT coalesce(max(at), 0) FROM job_events))
+        OR (NOT EXISTS (SELECT 1 FROM job_events) AND EXISTS (
+          SELECT 1 FROM meta WHERE key = 'retention:started_at' OR substr(key, 1, 16) = 'worker_heartbeat'))`,
     )
     .get() !== null;
 
@@ -80,8 +84,7 @@ async function check(
     return n > 0 ? refusal(n, "sqlite", mode) : null;
   }
   const last = lastQueueMode(db);
-  if (last === "sqlite") return null;
-  const ranRedis = last === "redis" || hasRedisHistory(db);
+  const ranRedis = last === "redis" || (last === null && ranRedisBefore(db));
   if (!env.REDIS_URL) return ranRedis ? uncheckable("REDIS_URL is unset") : null;
   let n: number;
   try {

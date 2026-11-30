@@ -8,7 +8,7 @@
 - **Redis is opt-in:** set `CONVEYOR_QUEUE=redis` and `COMPOSE_PROFILES=redis` in `.env`.
 - **Upgrading an existing install** (it ran the Redis queue unless `.env` said otherwise): choose before you upgrade.
   - **Keep Redis:** add `CONVEYOR_QUEUE=redis` and `COMPOSE_PROFILES=redis` to `.env`, then upgrade.
-  - **Move to SQLite:** wait until **Jobs › On the belt** is empty, upgrade, then run `docker compose --profile redis up -d --wait` once. Until Redis has been checked and found empty, the worker refuses to start, so no queued job is left behind. Then `docker compose stop redis`.
+  - **Move to SQLite:** wait until **Jobs › On the belt** is empty, upgrade, then run `docker compose --profile redis up -d --wait` once. Until Redis has been checked and found empty, the worker refuses to start, so with the belt emptied first no queued job is left behind. Then `docker compose stop redis`.
   - **Already on SQLite:** remove `CONVEYOR_QUEUE_UNSTABLE` from `.env`.
 
   The full steps, the refusal messages and rolling back are in [docs/self-hosting.md](docs/self-hosting.md#upgrading-to-the-release-with-the-sqlite-queue-as-the-default).

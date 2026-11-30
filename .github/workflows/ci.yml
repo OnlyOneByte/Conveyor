@@ -454,6 +454,12 @@ jobs:
           done
       - name: docker compose up
         run: docker compose up -d --no-build --wait --wait-timeout 120
+      - name: The api and worker run the redis queue
+        run: |
+          for service in api worker; do
+            docker compose logs --no-log-prefix "$service" | grep -m1 -o 'queue: [a-z]*' | tee mode.txt
+            grep -qx 'queue: redis' mode.txt
+          done
       - name: The api and web report healthy
         run: |
           for service in api web; do
