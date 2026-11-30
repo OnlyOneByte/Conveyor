@@ -133,9 +133,9 @@ export function queueDeps(o: QueueDepsOptions): QueueDeps {
             if (signal.aborted) return "canceled";
           }
         },
-        markSubmitted: async (handle) => {
+        markSubmitted: async (handle, outputs) => {
           dispose();
-          if (!markSubmitted(db, lease, handle, timing)) throw lose();
+          if (!markSubmitted(db, lease, handle, timing, outputs)) throw lose();
         },
         markNotSubmitted: async () => {
           dispose();

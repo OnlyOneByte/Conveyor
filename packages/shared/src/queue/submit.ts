@@ -74,21 +74,33 @@ export function markNotSubmitted(
   });
 }
 
+export interface SubmittedOutputs {
+  modelPath?: string;
+  gcodePath?: string;
+}
+
 export function markSubmitted(
   db: Database,
   lease: Lease,
   handle: PrintHandle,
   timing: QueueTiming = DEFAULT_TIMING,
+  outputs: SubmittedOutputs = {},
 ): boolean {
   return withFullSync(db, () =>
     inImmediate(db, timing.now, (at) => {
       const { changes } = db
         .query(
-          `UPDATE jobs SET submitted_at = $now, print_handle_json = $handle, updated_at = $now
+          `UPDATE jobs SET submitted_at = $now, print_handle_json = $handle, updated_at = $now,
+              model_path = COALESCE($model, model_path), gcode_path = COALESCE($gcode, gcode_path)
             WHERE ${FENCE} AND state = 'transferring'
               AND submit_started_at IS NOT NULL AND submitted_at IS NULL`,
         )
-        .run({ ...fenceOf(lease, at), $handle: JSON.stringify(handle) });
+        .run({
+          ...fenceOf(lease, at),
+          $handle: JSON.stringify(handle),
+          $model: outputs.modelPath ?? null,
+          $gcode: outputs.gcodePath ?? null,
+        });
       return changes === 1;
     }),
   );

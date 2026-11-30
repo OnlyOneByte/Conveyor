@@ -95,6 +95,16 @@ describe("job status and events", () => {
     expect(tailEvents(h.db, "b", 0)).toHaveLength(1);
   });
 
+  test("prunes at most one batch per call, so each write lock stays short", () => {
+    const lease = claimed();
+    writeStatus(h.db, lease, { state: "done" }, h.timing);
+    h.advance(EVENT_RETENTION_MS + 1);
+    expect(pruneEvents(h.db, h.timing, EVENT_RETENTION_MS, 2)).toBe(2);
+    expect(pruneEvents(h.db, h.timing, EVENT_RETENTION_MS, 2)).toBe(1);
+    expect(pruneEvents(h.db, h.timing, EVENT_RETENTION_MS, 2)).toBe(0);
+    expect(tailEvents(h.db, "a", 0)).toEqual([]);
+  });
+
   test("refuses to return a stored event that is not a valid status event", () => {
     h = queueHarness();
     h.db.exec(

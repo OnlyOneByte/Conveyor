@@ -675,8 +675,11 @@ A job's live status is its `jobs` row plus an append-only log in `job_events`. E
   printer reads as incomplete rather than throwing. A `params_json` that does not parse throws.
 - `tailEvents(jobId, afterSeq)` returns later events in `seq` order, 100 at a time. A stored event that
   does not parse as a `JobStatusEvent` throws rather than being skipped.
-- `pruneEvents` deletes the events of jobs settled more than `EVENT_RETENTION_MS` (7 days) ago. The `jobs`
-  row stays, because it is history. The SQLite worker loop runs it hourly (see [worker.md](worker.md#loopts)).
+- `pruneEvents` deletes the events of jobs settled more than `EVENT_RETENTION_MS` (7 days) ago, at most
+  `limit` (`PRUNE_BATCH`, 5,000) of them, oldest first, in one write transaction, and returns how many it
+  deleted. The `jobs` row stays, because it is history.
+- `markSubmitted` also stores the model and G-code paths it is given, so `readResumeState` can hand them to a
+  resumed run. The SQLite worker loop runs it hourly (see [worker.md](worker.md#loopts)).
 - Progress coalescing (at most one progress write per second per job) lives in the worker's `queueDeps`,
   which owns the flush timer.
 

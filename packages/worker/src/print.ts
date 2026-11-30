@@ -102,7 +102,10 @@ async function sendAndWatch(
     }
     throw err;
   });
-  await queue?.markSubmitted(attempt.handle);
+  await queue?.markSubmitted(attempt.handle, {
+    modelPath: run.modelPath,
+    gcodePath: run.gcodePath,
+  });
   await checkpoint(run);
   run.state = "printing";
   return watchPrint(run, attempt, attempt.handle);
