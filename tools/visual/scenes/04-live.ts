@@ -205,7 +205,7 @@ export function finish(
       },
       { follow: `/jobs/${jobId}` },
       { waitFor: READY[live.state] },
-      { wait: 200 },
+      { settled: "main .receipt" },
       {
         stays: [
           "main .receipt",

@@ -222,6 +222,14 @@ describe("createJobsView", () => {
     expect(get(view).live.map((row) => row.id)).toEqual(["p2"]);
   });
 
+  test("a failed row says why in plain words once its wording loads with the list", async () => {
+    const error = { stage: "transport", reason: "Unable to connect" };
+    routes["/api/jobs-history?"] = [{ ...entry("f1", "failed", at(8)), error }];
+    const view = createJobsView(() => null);
+    await view.load();
+    expect(get(view).settled[0]?.why).toStartWith("Conveyor couldn't reach the printer.");
+  });
+
   test("markDown marks the belt down", () => {
     const view = createJobsView(() => null);
     view.markDown();

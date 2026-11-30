@@ -12,12 +12,12 @@ import {
   latest,
   liveRow,
   mergeSettled,
-  NOTE_CHARS,
   PAGE,
   pillCount,
   retryRow,
   settledRow,
 } from "./jobs-list";
+import { rowWords } from "./row-words";
 
 const NOW = new Date(2026, 10, 24, 15, 0);
 const now = NOW.getTime();
@@ -110,6 +110,7 @@ describe("the Jobs list", () => {
       }),
       catalog,
       now,
+      rowWords,
     );
     expect(failed).toMatchObject({
       status: "failed at Send",
@@ -129,18 +130,13 @@ describe("the Jobs list", () => {
     expect(settledRow(timed, null, now).status).toBe("printed in 1 h 13 min");
   });
 
-  test("a settled row carries the job's note in plain words, and a blank note is left out", () => {
-    const noted = entry("n", "done", now, { notes: "  work dir not removed: /data/jobs/n  " });
-    expect(settledRow(noted, catalog, now).note).toBe(
-      "This job's working files weren't cleaned up.",
-    );
-    expect(
-      settledRow(entry("m", "failed", now, { notes: "   " }), catalog, now).note,
-    ).toBeUndefined();
-    expect(settledRow(entry("o", "canceled", now), catalog, now).note).toBeUndefined();
-    const longNote = entry("l", "failed", now, { notes: "x ".repeat(1500) });
-    const long = settledRow(longNote, catalog, now).note;
-    expect([long?.length, long?.endsWith("…")]).toEqual([NOTE_CHARS, true]);
+  test("a settled row whose wording didn't load still shows, without a why or a note", () => {
+    const failed = entry("w", "failed", now, {
+      error: { stage: "transport", reason: "Unable to connect" },
+      notes: "work dir not removed: /data/jobs/w",
+    });
+    const row = settledRow(failed, catalog, now);
+    expect([row.status, row.why, row.note]).toEqual(["failed at Send", undefined, undefined]);
   });
 
   test("Retry and Cancel say what happened, and only act on a row they fit", async () => {

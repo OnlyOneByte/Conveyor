@@ -6,10 +6,9 @@ import { named } from "./belt";
 import { midnight } from "./belt-ends";
 import type { Catalog } from "./catalog";
 import { statusError } from "./http-error";
-import { failureText } from "./job-failure";
-import { clip, plainNote } from "./job-notes";
 import { duration } from "./job-settings";
 import { retryJob } from "./retry";
+import type { RowWords } from "./row-words";
 import { shortName } from "./track";
 
 export type Filter = "all" | "live" | "done" | "failed" | "canceled";
@@ -62,7 +61,6 @@ const STAGES: Record<string, string> = {
   print: "Print",
 };
 
-export const NOTE_CHARS = 120;
 const percent = (progress: number | undefined) => `${Math.round((progress ?? 0) * 100)}%`;
 const printerName = (id: string | undefined, catalog: Catalog | null) =>
   catalog?.printers.find((p) => p.id === id)?.name;
@@ -90,7 +88,12 @@ export function liveRow(view: JobView, catalog: Catalog | null, now: number): Ro
   };
 }
 
-export function settledRow(entry: JobHistoryEntry, catalog: Catalog | null, now: number): Row {
+export function settledRow(
+  entry: JobHistoryEntry,
+  catalog: Catalog | null,
+  now: number,
+  words?: RowWords,
+): Row {
   const stage = entry.error?.stage ?? entry.stage ?? "";
   const status =
     entry.state === "done"
@@ -105,11 +108,8 @@ export function settledRow(entry: JobHistoryEntry, catalog: Catalog | null, now:
     progress: 1,
     printer: printerName(entry.request.printerId, catalog),
     status,
-    why:
-      entry.state === "failed" && entry.error
-        ? failureText(entry.error.stage, entry.error.reason).detail
-        : undefined,
-    note: clip(plainNote(entry.notes), NOTE_CHARS),
+    why: undefined,
+    ...words?.(entry),
     time: ago(entry.updatedAt, now),
     at: entry.updatedAt,
     request: entry.request,

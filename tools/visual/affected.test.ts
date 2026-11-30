@@ -136,6 +136,9 @@ test("one page's change captures only the scenes that reach it", () => {
   const empty = named("packages/web/src/lib/components/JobsState.svelte");
   for (const scene of ["jobs-empty-belt", "jobs-empty-belt-reduced", "jobs-first-arrives-wide"])
     expect(empty).toContain(scene);
+  const jobs = named("packages/web/src/routes/jobs/+page.svelte");
+  for (const scene of ["jobs-filter-resets-landing", "jobs-cancel-prompt", "jobs-lazy-down"])
+    expect(jobs).toContain(scene);
   const first = named("packages/web/src/lib/components/FirstPrinter.svelte");
   for (const scene of ["printers-first-lands-wide", "printers-first-lands-phone"])
     expect(first).toContain(scene);
