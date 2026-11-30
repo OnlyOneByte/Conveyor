@@ -185,18 +185,23 @@ export function tailEvents(
     .map(({ seq, event }) => ({ seq, event: toEvent(event, `job event ${seq}`) }));
 }
 
+export const PRUNE_BATCH = 5000;
+
 export function pruneEvents(
   db: Database,
   timing: QueueTiming = DEFAULT_TIMING,
   retentionMs = EVENT_RETENTION_MS,
+  limit = PRUNE_BATCH,
 ): number {
   return inImmediate(db, timing.now, (at) => {
     const { changes } = db
       .query(
-        `DELETE FROM job_events WHERE job_id IN (
-           SELECT id FROM jobs WHERE state IN (${TERMINAL_SQL}) AND updated_at < ?)`,
+        `DELETE FROM job_events WHERE seq IN (
+           SELECT seq FROM job_events NOT INDEXED WHERE job_id IN (
+             SELECT id FROM jobs WHERE state IN (${TERMINAL_SQL}) AND updated_at < ?)
+           ORDER BY seq LIMIT ?)`,
       )
-      .run(at - retentionMs);
+      .run(at - retentionMs, limit);
     return changes;
   });
 }

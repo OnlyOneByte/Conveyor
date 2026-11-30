@@ -4,16 +4,15 @@ import {
   type ClaimedJob,
   claimJob,
   DEFAULT_TIMING,
-  EVENT_RETENTION_MS,
   isCancelRequested,
   type Lease,
   leaseHeld,
-  pruneEvents,
   type QueueTiming,
   reapExpired,
   releaseLease,
   renewLease,
 } from "@conveyor/shared/queue";
+import { eventPruner } from "./event-prune.js";
 import { jobFolder, prepareFolder, refusedJobId } from "./job-folder.js";
 import { resumeJob, runJob } from "./pipeline.js";
 import { queueDeps } from "./queue-deps.js";
@@ -38,6 +37,8 @@ export interface QueueWorkerOptions {
   reapMs?: number;
   pruneMs?: number;
   retentionMs?: number;
+  pruneBatch?: number;
+  prunePauseMs?: number;
   progressFlushMs?: number;
 }
 
@@ -106,8 +107,8 @@ export function startQueueWorker(o: QueueWorkerOptions): QueueWorker {
         if (outcome === "taken") job.phase = "submitting";
         return outcome;
       },
-      markSubmitted: async (handle) => {
-        await hooks.markSubmitted(handle);
+      markSubmitted: async (handle, outputs) => {
+        await hooks.markSubmitted(handle, outputs);
         job.phase = "on-printer";
         if (job.released) lose(job);
       },
@@ -167,7 +168,7 @@ export function startQueueWorker(o: QueueWorkerOptions): QueueWorker {
       if (job.released) {
         o.base.log(`job ${jobId}: released, ${releaseLease(o.db, job.lease, timing)}`);
       }
-      running.delete(jobId);
+      if (running.get(jobId) === job) running.delete(jobId);
       pump();
     }
   }
@@ -211,19 +212,20 @@ export function startQueueWorker(o: QueueWorkerOptions): QueueWorker {
       o.base.log(`reap failed: ${String(err)}`);
     }
   };
-  const prune = () => {
-    try {
-      const pruned = pruneEvents(o.db, timing, o.retentionMs ?? EVENT_RETENTION_MS);
-      if (pruned > 0) o.base.log(`pruned ${pruned} events of long-settled jobs`);
-    } catch (err) {
-      o.base.log(`event prune failed: ${String(err)}`);
-    }
-  };
+  const prune = eventPruner({
+    db: o.db,
+    timing,
+    log: o.base.log,
+    stopping: () => stopping,
+    retentionMs: o.retentionMs,
+    batch: o.pruneBatch,
+    pauseMs: o.prunePauseMs,
+  });
   const claimTimer = setInterval(pump, o.claimIdleMs ?? 1000);
   const reapTimer = setInterval(reap, o.reapMs ?? 10_000);
-  const pruneTimer = setInterval(prune, o.pruneMs ?? 60 * 60 * 1000);
+  const pruneTimer = setInterval(() => void prune(), o.pruneMs ?? 60 * 60 * 1000);
   reap();
-  prune();
+  void prune();
   pump();
 
   return {

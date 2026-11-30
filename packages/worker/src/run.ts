@@ -16,7 +16,7 @@ import {
   type StageTiming,
   type TransportPlugin,
 } from "@conveyor/shared";
-import type { ResumeState } from "@conveyor/shared/queue";
+import type { ResumeState, SubmittedOutputs } from "@conveyor/shared/queue";
 import { type JobEvent, jsonLine } from "./job-log.js";
 import type { PrinterLock } from "./printer-lock.js";
 import type { ProfileForSlice } from "./profile.js";
@@ -49,7 +49,7 @@ export type SlotResult = "taken" | "canceled";
 
 export interface QueueHooks {
   takeSlot(signal: AbortSignal): Promise<SlotResult>;
-  markSubmitted(handle: PrintHandle): Promise<void>;
+  markSubmitted(handle: PrintHandle, outputs?: SubmittedOutputs): Promise<void>;
   markNotSubmitted(): Promise<void>;
   settleCancel(stopConfirmed: boolean): Promise<TerminalState>;
   resumeState(): ResumeState | null;

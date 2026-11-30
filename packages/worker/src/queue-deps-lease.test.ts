@@ -55,7 +55,12 @@ describe("a job run on the sqlite queue", () => {
       },
     });
     await expect(h.run()).rejects.toBeInstanceOf(LeaseLostError);
-    expect(row()).toMatchObject({ state: "printing", model_path: null });
+    expect(row()).toMatchObject({
+      state: "printing",
+      model_path: "/tmp/model.stl",
+      notes: null,
+      filament_json: null,
+    });
   });
 
   test("a cancel that settleCancel refuses is a lost lease, not canceled", async () => {

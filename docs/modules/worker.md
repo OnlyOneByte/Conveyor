@@ -268,6 +268,9 @@ releasing a claim is conditional on its holder, so overlapping sweeps agree.
 - **Reaper.** `reapExpired` runs at start and every `reapMs` (10 s).
 - **Event pruning.** `pruneEvents` runs at start and every `pruneMs` (1 hour). It deletes the `job_events` of
   jobs settled more than `retentionMs` (`EVENT_RETENTION_MS`, 7 days) ago; the `jobs` row stays as history.
+  It deletes at most `pruneBatch` (`PRUNE_BATCH`, 5,000) events, oldest first, per write transaction, and
+  waits `prunePauseMs` (100 ms) between batches, so a backlog never holds the write lock long enough for the
+  api's `busy_timeout` (5 s) to run out. Only one sweep runs at a time, and `stop()` ends it after its batch.
   The sweep lives in the worker because only the worker runs a loop in SQLite mode; a failure is logged and
   retried on the next tick.
 - **Known limits.** An orphan is only claimed while an engine slot is free, because `claimJob` cannot ask for
@@ -295,7 +298,7 @@ not pass `queue`, so it is unchanged.
 | --- | --- |
 | Status | `writeStatus`. A repeat of the same state and stage (progress) is written at most once per `progressFlushMs` (1 s), keeping only the latest; a new state or stage is written at once and drops the pending progress |
 | Printer slot | `takePrinterSlot` before `transferring`. While the printer is busy or held, the job writes `slicing` with progress 1 and `sliced; waiting for the printer` once, and retries every `slotRetryMs` (1 s). A cancel during the wait ends it |
-| Marker | `markSubmitted` with the handle right after `submit()`, so the marker is written before the first `printing` status. Pending progress is dropped first: a `transferring` update flushed after the marker would be refused, and a refused write reads as a lost lease |
+| Marker | `markSubmitted` with the handle, the model path and the G-code path right after `submit()`, so the marker is written before the first `printing` status, and a worker that resumes the job finds the paths it needs. Pending progress is dropped first: a `transferring` update flushed after the marker would be refused, and a refused write reads as a lost lease |
 | Cancel | `cancelRequested` reads `isCancelRequested`. A canceled job, or one the printer reports canceled, settles through `settleCancel`: confirmed when nothing reached the printer or it stopped, otherwise `failed` with the printer held |
 | History | the history step writes `model_path`, `gcode_path`, `notes`, the final `stage`, `timings` and `filament_json` and the final message, and clears `progress`, all under the lease. A done or failed job's terminal status write then sets the same stage, timings and message; a canceled job settles through `settleCancel`, which writes only the state, so its history comes from this step |
 | Resume | `resumeJob` runs a claimed orphan: it reads the stored handle, artifact paths and stage timings (`readResumeState`) into the run, publishes `printing` with `resumed after worker restart` and the timings, and watches the print. So a resumed job that ends `done` keeps its download links and every stage's duration. It never generates, slices or submits. When it cannot reconnect (no readable handle, an unknown transport or printer, a first status read that fails or a stream that ends before any status) it settles through `failResume`: `failed` with the printer held. A cancel during that first read stops the printer as usual. A failure after the first status is an ordinary print failure |
