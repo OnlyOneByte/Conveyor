@@ -20,11 +20,14 @@ describe("cancelRestoredJobs", () => {
     h.enqueue("b");
     h.advance(1);
     h.enqueue("c");
+    h.enqueue("d");
     const lease = claimJob(h.db, "w1", h.timing)?.lease;
     if (!lease) throw new Error("not claimed");
     h.set("a", "state = 'slicing', stage = 'slicer', progress = 0.5, message = 'slicing'");
-    expect(cancelRestoredJobs(h.db, h.timing)).toEqual(["a", "b", "c"]);
-    expect(states()).toEqual(["a:canceled", "b:canceled", "c:canceled"]);
+    h.set("d", "state = 'transferring', submit_started_at = NULL, cancel_requested_at = 7");
+    expect(cancelRestoredJobs(h.db, h.timing)).toEqual(["a", "b", "c", "d"]);
+    expect(states()).toEqual(["a:canceled", "b:canceled", "c:canceled", "d:canceled"]);
+    expect(h.row("d")).toMatchObject({ cancel_requested_at: 7 });
     expect(h.row("a")).toMatchObject({
       lease_owner: null,
       lease_until: null,
