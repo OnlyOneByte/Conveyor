@@ -44,13 +44,18 @@ export function importsOf(root: string, file: string): string[] {
   return found;
 }
 
-function closure(root: string, entries: string[]): Set<string> {
+function closure(root: string, entries: string[], imports: Map<string, string[]>): Set<string> {
   const seen = new Set<string>();
   const todo = entries.filter((e) => existsSync(join(root, e)));
   for (let file = todo.pop(); file !== undefined; file = todo.pop()) {
     if (seen.has(file)) continue;
     seen.add(file);
-    todo.push(...importsOf(root, file));
+    let found = imports.get(file);
+    if (!found) {
+      found = importsOf(root, file);
+      imports.set(file, found);
+    }
+    todo.push(...found);
   }
   return seen;
 }
@@ -101,10 +106,12 @@ export function selectScenes(root: string, changed: string[], scenes: Scene[]): 
   if (gone) return { all: true, reason: `${gone} was moved or deleted` };
   const dirs = pageDirs(root);
   const touched = new Set(relevant);
+  const imports = new Map<string, string[]>();
   const reach = scenes.map((scene) =>
     closure(
       root,
       scenePaths(scene).flatMap((p) => entriesFor(pageDirFor(dirs, p))),
+      imports,
     ),
   );
   const stray = relevant.find((f) => !reach.some((files) => files.has(f)));
