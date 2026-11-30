@@ -5,7 +5,8 @@
   export let role: "alert" | null = null;
 </script>
 
-<div class="state {tone}" {role}>
+<div class="state enter {tone}" {role}>
+  <slot name="art" />
   <svelte:element this={level} class="t">
     {#if tone === "err"}
       <svg viewBox="0 0 20 20" aria-hidden="true">

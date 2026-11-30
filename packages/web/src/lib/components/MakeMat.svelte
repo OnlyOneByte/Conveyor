@@ -6,7 +6,7 @@
   export let upload: boolean;
 </script>
 
-<div class="mat">
+<div class="mat enter">
   {#if upload && file}
     <Viewport {file} />
   {:else if upload}

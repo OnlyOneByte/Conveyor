@@ -26,8 +26,7 @@
   let generators: GeneratorSummary[] = [];
   let active: JobView[] = [];
   let reach: Record<string, PrinterReachable> = {};
-  let loaded = false;
-  let failed = false;
+  let [loaded, failed, waited] = [false, false, false];
   let now = Date.now();
   let open = false;
   let editing: CatalogPrinter | null = null;
@@ -44,6 +43,7 @@
   $: transportName = (id: string) => transports.find((t) => t.id === id)?.name ?? id;
   $: editingCard = editing ? cards.find((c) => c.printer.id === editing?.id)?.card : undefined;
   $: editingJobs = editingCard ? editingCard.waiting.length + (editingCard.job ? 1 : 0) : 0;
+  $: if (loaded && !failed && !printers.length) waited = true;
 
   async function load() {
     try {
@@ -133,7 +133,7 @@
 {:else if !printers.length}
   <FirstPrinter none {add} bind:button={first} />
 {:else}
-  <ul class="grid" aria-label="Printers">
+  <ul class="grid {waited ? 'lands' : 'enter'}" aria-label="Printers">
     {#each cards as { printer, card } (printer.id)}
       <PrinterCard {printer} {card} how="{transportName(printer.transportId)} · {printer.address}" limits={limitsText(printer, generators)} edit={() => edit(printer)} changed={load} />
     {/each}
@@ -144,7 +144,5 @@
 
 <style>
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
-  @media (max-width: 759px) {
-    .grid { grid-template-columns: 1fr; }
-  }
+  @media (max-width: 759px) { .grid { grid-template-columns: 1fr; } }
 </style>

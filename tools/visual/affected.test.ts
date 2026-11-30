@@ -118,6 +118,8 @@ test("one page's change captures only the scenes that reach it", () => {
     "printer-both",
     "printer-back-revisit",
     "printer-back-reduced",
+    "printers-first-lands-wide",
+    "printers-first-lands-phone",
   ]);
   const receipt = named("packages/web/src/lib/components/JobReceipt.svelte");
   expect(receipt).toContain("receipt-printed");
@@ -131,6 +133,13 @@ test("one page's change captures only the scenes that reach it", () => {
   const row = named("packages/web/src/lib/components/JobRow.svelte");
   for (const scene of ["jobs-row-lands-wide", "jobs-row-revisit", "jobs-row-filter"])
     expect(row).toContain(scene);
+  const empty = named("packages/web/src/lib/components/JobsState.svelte");
+  for (const scene of ["jobs-empty-belt", "jobs-empty-belt-reduced", "jobs-first-arrives-wide"])
+    expect(empty).toContain(scene);
+  const first = named("packages/web/src/lib/components/FirstPrinter.svelte");
+  for (const scene of ["printers-first-lands-wide", "printers-first-lands-phone"])
+    expect(first).toContain(scene);
+  expect(named("packages/web/src/lib/components/MakeMat.svelte")).toContain("first-load-enter");
   expect(named("packages/web/src/lib/job-live.test.ts", "docs/x.md")).toEqual([]);
 });
 
