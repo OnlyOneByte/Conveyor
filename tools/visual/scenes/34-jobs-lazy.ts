@@ -32,10 +32,12 @@ export const scenes: Scene[] = [
     steps: [
       onBelt,
       { waitFor: "[data-id='on-belt']", timeout: 8000 },
+      { wait: 400 },
       { press: "c" },
       { waitFor: PROMPT },
       { press: "Escape" },
       { absent: "dialog[open]" },
+      { wait: 400 },
       { press: "c" },
       { waitFor: PROMPT },
       { click: "dialog[open] button >> text=Keep it" },
