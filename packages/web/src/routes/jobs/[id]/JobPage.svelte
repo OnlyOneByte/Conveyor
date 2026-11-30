@@ -141,5 +141,6 @@
   @media (max-width: 759px) {
     .grid { grid-template-columns: 1fr; }
     .grid.first .mat { grid-column: auto; grid-row: auto; }
+    .mat { aspect-ratio: auto; height: 180px; }
   }
 </style>

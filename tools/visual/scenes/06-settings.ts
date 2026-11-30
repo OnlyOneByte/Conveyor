@@ -19,7 +19,7 @@ const added = (name: string) => ({
   bundled: false,
 });
 
-const profiles = [
+export const profiles = [
   bundled("orca/klipper-pla-0.2", "Klipper PLA 0.2mm (Orca)", "klipper", {
     hasEditableContent: true,
   }),

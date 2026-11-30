@@ -120,6 +120,8 @@ test("one page's change captures only the scenes that reach it", () => {
     "printer-back-reduced",
     "printers-first-lands-wide",
     "printers-first-lands-phone",
+    "settings-rows-phone",
+    "settings-rows-wide",
   ]);
   const receipt = named("packages/web/src/lib/components/JobReceipt.svelte");
   expect(receipt).toContain("receipt-printed");
@@ -147,6 +149,10 @@ test("one page's change captures only the scenes that reach it", () => {
     "jobs-older-busy-phone",
   ])
     expect(jobs).toContain(scene);
+  const rows = named("packages/web/src/lib/components/ProfileList.svelte");
+  for (const scene of ["settings-rows-phone", "settings-rows-wide"]) expect(rows).toContain(scene);
+  const job = named("packages/web/src/routes/jobs/[id]/JobPage.svelte");
+  for (const scene of ["job-page-phone", "job-page-wide"]) expect(job).toContain(scene);
   const first = named("packages/web/src/lib/components/FirstPrinter.svelte");
   for (const scene of ["printers-first-lands-wide", "printers-first-lands-phone"])
     expect(first).toContain(scene);
