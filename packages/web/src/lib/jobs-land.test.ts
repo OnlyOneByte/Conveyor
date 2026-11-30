@@ -3,6 +3,7 @@ import type { JobView } from "@conveyor/shared";
 import { get } from "svelte/store";
 import { at, catalog, entry, request } from "../../test/helpers/belt-ends";
 import { createJobsView } from "./jobs-view";
+import { rowWords } from "./row-words";
 
 const live = (jobId: string): JobView => ({
   jobId,
@@ -118,5 +119,26 @@ describe("a job finishing while the Jobs list is open", () => {
     await view.poll();
     expect(history()).toHaveLength(1);
     expect(landed(view)).toEqual(["p1"]);
+  });
+});
+
+describe("row wording that failed to load", () => {
+  test("is fetched again on the next poll, and a failed row gets its why back", async () => {
+    const error = { stage: "transport", reason: "Unable to connect" };
+    routes["/api/jobs-history?"] = [{ ...entry("f1", "failed", at(8)), error }];
+    const loads = [undefined, rowWords];
+    const view = createJobsView(
+      () => null,
+      FAST,
+      async () => loads.shift(),
+    );
+    await view.load();
+    expect(get(view).settled[0]?.why).toBeUndefined();
+    await view.poll();
+    expect(loads).toEqual([]);
+    expect(get(view).settled[0]?.why).toStartWith("Conveyor couldn't reach the printer.");
+    asked = [];
+    await view.poll();
+    expect(history()).toEqual([]);
   });
 });
