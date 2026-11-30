@@ -57,7 +57,7 @@
     on:change={(event) => (take(event.currentTarget.files?.[0]), (event.currentTarget.value = ""))}
   />
   {#if drag === "stl"}
-    <b>Drop to upload</b><span>Let go anywhere in this box.</span>
+    <b>Drop to upload</b><span>STL files only. Let go anywhere in this box.</span>
   {:else if drag === "wrong"}
     <b>That isn't an STL file</b><span>Drop a file whose name ends in .stl.</span>
   {:else if uploading}
