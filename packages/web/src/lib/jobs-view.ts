@@ -1,6 +1,7 @@
 import { get, writable } from "svelte/store";
 import { announce } from "./announce";
 import { fetchActiveJobs } from "./api";
+import { within } from "./belt";
 import { midnight } from "./belt-ends";
 import { type Catalog, loadCatalog } from "./catalog";
 import {
@@ -48,11 +49,14 @@ export function createJobsView(day: () => string | null, timing = TIMING) {
   const req = latest();
   const markDown = () => set({ down: true });
 
-  async function refresh(at = req.now()) {
+  async function refresh(at = req.now(), signal?: AbortSignal) {
     const { filter, since, counts } = get(view);
     const got = await req.keep(
       at,
-      Promise.all([fetchPage(filter, undefined, since), fetchCounts(since).catch(() => counts)]),
+      Promise.all([
+        fetchPage(filter, undefined, since, fetch, signal),
+        fetchCounts(since, fetch, signal).catch(() => counts),
+      ]),
     );
     if (!got) return;
     const [first, total] = got.value;
@@ -70,10 +74,8 @@ export function createJobsView(day: () => string | null, timing = TIMING) {
 
   function land() {
     const ids = new Set(pending);
-    const late = new Promise<never>((_, fail) =>
-      setTimeout(() => fail(new Error("history timed out")), timing.deadline),
-    );
-    landing = Promise.race([refresh(), late])
+    const signal = AbortSignal.timeout(timing.deadline);
+    landing = within(refresh(undefined, signal), signal)
       .then(() => {
         for (const id of ids) pending.delete(id);
         const { settled, live } = get(view);

@@ -17,6 +17,8 @@ let routes: Record<string, unknown>;
 let stuck = false;
 let asked: string[];
 let fetchSpy: ReturnType<typeof spyOn>;
+let aborted = 0;
+const document$ = Object.getOwnPropertyDescriptor(globalThis, "document");
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const history = () => asked.filter((path) => path.startsWith("/api/jobs-history?"));
@@ -24,6 +26,7 @@ const history = () => asked.filter((path) => path.startsWith("/api/jobs-history?
 beforeEach(() => {
   asked = [];
   stuck = false;
+  aborted = 0;
   routes = {
     "/api/catalog/printers": catalog.printers,
     "/api/generators": catalog.generators,
@@ -31,10 +34,17 @@ beforeEach(() => {
     "/api/jobs-history/counts": { done: 1, failed: 0, canceled: 0 },
     "/api/jobs-history?": [entry("d1", "done", at(9))],
   };
-  const fake = async (input: string | URL | Request) => {
+  const fake = async (input: string | URL | Request, init?: RequestInit) => {
     const path = String(input);
     asked.push(path);
-    if (stuck && path.startsWith("/api/jobs-history?")) await new Promise(() => {});
+    if (stuck && path.startsWith("/api/jobs-history?")) {
+      await new Promise((_, fail) =>
+        init?.signal?.addEventListener("abort", () => {
+          aborted += 1;
+          fail(init.signal?.reason);
+        }),
+      );
+    }
     const key = Object.keys(routes)
       .filter((prefix) => path.startsWith(prefix))
       .sort((a, b) => b.length - a.length)[0];
@@ -45,11 +55,16 @@ beforeEach(() => {
   );
   Object.defineProperty(globalThis, "document", {
     configurable: true,
+    writable: true,
     value: { visibilityState: "visible" },
   });
 });
 
-afterEach(() => fetchSpy.mockRestore());
+afterEach(() => {
+  fetchSpy.mockRestore();
+  if (document$) Object.defineProperty(globalThis, "document", document$);
+  else Reflect.deleteProperty(globalThis, "document");
+});
 
 const landed = (view: ReturnType<typeof createJobsView>) =>
   get(view)
@@ -82,11 +97,26 @@ describe("a job finishing while the Jobs list is open", () => {
     await view.poll();
     expect(history()).toHaveLength(1);
     await pause(FAST.deadline + 20);
+    expect(aborted).toBe(1);
     expect(get(view).down).toBe(true);
     stuck = false;
     routes["/api/jobs-history?"] = [entry("p1", "done", at(11)), entry("d1", "done", at(9))];
     await view.poll();
     expect(history()).toHaveLength(2);
+    expect(landed(view)).toEqual(["p1"]);
+  });
+
+  test("once a job has landed, later polls stop asking for history", async () => {
+    const view = createJobsView(() => null, FAST);
+    await view.load();
+    asked = [];
+    routes["/api/jobs/active"] = [];
+    routes["/api/jobs-history?"] = [entry("p1", "done", at(11)), entry("d1", "done", at(9))];
+    await view.poll();
+    expect(history()).toHaveLength(1);
+    await view.poll();
+    await view.poll();
+    expect(history()).toHaveLength(1);
     expect(landed(view)).toEqual(["p1"]);
   });
 });

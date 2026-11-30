@@ -165,8 +165,8 @@ export function latest() {
   };
 }
 
-async function getJson<T>(path: string, fetchFn: typeof fetch): Promise<T> {
-  const r = await fetchFn(path);
+async function getJson<T>(path: string, fetchFn: typeof fetch, signal?: AbortSignal): Promise<T> {
+  const r = await (signal ? fetchFn(path, { signal }) : fetchFn(path));
   if (!r.ok) throw statusError(r, `GET ${path}`);
   return r.json();
 }
@@ -176,11 +176,13 @@ export const fetchPage = (
   after: Row | undefined,
   since?: number,
   fetchFn: typeof fetch = fetch,
-) => getJson<JobHistoryEntry[]>(historyPath(filter, after, since), fetchFn);
-export const fetchCounts = (since?: number, fetchFn: typeof fetch = fetch) =>
+  signal?: AbortSignal,
+) => getJson<JobHistoryEntry[]>(historyPath(filter, after, since), fetchFn, signal);
+export const fetchCounts = (since?: number, fetchFn: typeof fetch = fetch, signal?: AbortSignal) =>
   getJson<Counts>(
     `${API}/jobs-history/counts${since === undefined ? "" : `?since=${since}`}`,
     fetchFn,
+    signal,
   );
 
 export const EMPTY: Record<Filter, string> = {
