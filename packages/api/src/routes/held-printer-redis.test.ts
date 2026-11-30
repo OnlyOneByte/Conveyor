@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbRecordJob, openDb } from "@conveyor/shared/db";
+import { closeDb, dbRecordJob, openDb } from "@conveyor/shared/db";
 import { holdPrinter, releasePrinterHold } from "@conveyor/shared/queue";
 import Fastify from "fastify";
 import { z } from "zod";
@@ -52,7 +52,7 @@ describe.skipIf(!url)("a held printer on the Redis queue", () => {
       await queue.jobQueue.close();
       queue.redis.disconnect();
       queue.connection.disconnect();
-      openDb().close();
+      closeDb();
       if (previous === undefined) delete process.env.DB_PATH;
       else process.env.DB_PATH = previous;
       rmSync(dir, { recursive: true, force: true });

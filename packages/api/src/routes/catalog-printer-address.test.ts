@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbGetPrinter, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
+import { closeDb, dbGetPrinter, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
 import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerCatalogRoutes } from "./catalog.js";
@@ -30,7 +30,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await afterClosing(app, async () => {
-    openDb().close();
+    closeDb();
     if (previousDbPath === undefined) delete process.env.DB_PATH;
     else process.env.DB_PATH = previousDbPath;
     if (previousAllow === undefined) delete process.env.PRINTER_ADDRESS_ALLOW;

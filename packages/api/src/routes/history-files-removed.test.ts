@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbRecordJob, openDb } from "@conveyor/shared/db";
+import { closeDb, dbRecordJob, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
 import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerCatalogRoutes } from "./catalog.js";
@@ -54,7 +54,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await afterClosing(app, async () => {
-    openDb().close();
+    closeDb();
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

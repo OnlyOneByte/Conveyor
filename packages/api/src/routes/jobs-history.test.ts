@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbRecordJob, openDb } from "@conveyor/shared/db";
+import { closeDb, dbRecordJob, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
 import { z } from "zod";
 import { afterClosing } from "../../test/helpers/close-app.ts";
@@ -43,7 +43,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await afterClosing(app, async () => {
-    openDb().close();
+    closeDb();
     if (previousDbPath === undefined) delete process.env.DB_PATH;
     else process.env.DB_PATH = previousDbPath;
     rmSync(dir, { recursive: true, force: true });

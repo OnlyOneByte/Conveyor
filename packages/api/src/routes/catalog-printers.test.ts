@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbRecordJob, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
+import { closeDb, dbRecordJob, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
 import { afterClosing } from "../../test/helpers/close-app.ts";
 import { registerCatalogRoutes } from "./catalog.js";
@@ -39,7 +39,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await afterClosing(app, async () => {
-    openDb().close();
+    closeDb();
     if (previousDbPath === undefined) delete process.env.DB_PATH;
     else process.env.DB_PATH = previousDbPath;
     rmSync(dir, { recursive: true, force: true });

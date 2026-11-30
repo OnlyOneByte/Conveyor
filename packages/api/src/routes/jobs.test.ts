@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ACTIVE_JOBS_KEY, type JobRequest, type JobState, jobSnapshotKey } from "@conveyor/shared";
-import { dbRecordJob, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
+import { closeDb, dbRecordJob, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
 import { Job } from "bullmq";
 import Fastify from "fastify";
 import { z } from "zod";
@@ -80,7 +80,7 @@ afterAll(async () => {
   try {
     await afterClosing(app, async () => {
       mock.restore();
-      openDb().close();
+      closeDb();
       if (previous.db === undefined) delete process.env.DB_PATH;
       else process.env.DB_PATH = previous.db;
       if (previous.data === undefined) delete process.env.DATA_DIR;

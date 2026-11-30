@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jobSnapshotKey } from "@conveyor/shared";
-import { openDb } from "@conveyor/shared/db";
+import { closeDb, openDb } from "@conveyor/shared/db";
 import websocket from "@fastify/websocket";
 import Fastify from "fastify";
 import { afterClosing } from "../../test/helpers/close-app.ts";
@@ -47,7 +47,7 @@ afterAll(async () => {
   try {
     await afterClosing(app, async () => {
       mock.restore();
-      openDb().close();
+      closeDb();
       if (previous === undefined) delete process.env.DB_PATH;
       else process.env.DB_PATH = previous;
       rmSync(dir, { recursive: true, force: true });

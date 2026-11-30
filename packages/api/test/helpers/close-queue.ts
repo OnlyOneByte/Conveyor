@@ -30,6 +30,10 @@ function untilEnded(connection: QueueParts["connection"], withinMs: number): Pro
     }, withinMs);
     connection.once("end", ended);
     connection.disconnect();
+    if (connection.status === "reconnecting") {
+      connection.off("end", ended);
+      ended();
+    }
   });
 }
 

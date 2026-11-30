@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dbSaveOrcaProfileDocuments, dbUpsertProfile, openDb } from "@conveyor/shared/db";
+import { closeDb, dbSaveOrcaProfileDocuments, dbUpsertProfile, openDb } from "@conveyor/shared/db";
 import { profileVolume, readBundledOrcaDocuments } from "./profile-content";
 
 const previousDbPath = process.env.DB_PATH;
@@ -22,7 +22,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  openDb().close();
+  closeDb();
   if (previousDbPath === undefined) delete process.env.DB_PATH;
   else process.env.DB_PATH = previousDbPath;
   rmSync(dir, { recursive: true, force: true });
