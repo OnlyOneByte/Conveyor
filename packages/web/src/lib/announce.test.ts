@@ -35,6 +35,24 @@ describe("announce", () => {
     expect(get(regions.polite)).toBe("Printed.");
   });
 
+  test("joins messages that arrive within one window, so none is lost", async () => {
+    const { regions, say } = fresh();
+    const seen: string[] = [];
+    const stop = regions.polite.subscribe((v) => seen.push(v));
+    const first = say("Elegoo Neptune is back online.");
+    const second = say("Garage Klipper is back online.");
+    const repeat = say("Elegoo Neptune is back online.");
+    const loud = say("Bin 1×1 failed.", "assertive");
+    expect(second).toBe(first);
+    expect(repeat).toBe(first);
+    await Promise.all([first, loud]);
+    stop();
+    expect(seen).toEqual(["", "Elegoo Neptune is back online. Garage Klipper is back online."]);
+    expect(get(regions.assertive)).toBe("Bin 1×1 failed.");
+    await say("Voron is back online.");
+    expect(get(regions.polite)).toBe("Voron is back online.");
+  });
+
   test("the app's announce speaks through the page's live regions", async () => {
     await announce("Bin 1×1 failed.", "assertive");
     expect(get(announcements.assertive)).toBe("Bin 1×1 failed.");

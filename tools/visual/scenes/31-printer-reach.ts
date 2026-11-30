@@ -57,7 +57,28 @@ const back = (name: string, widths: (390 | 1440)[]): Scene => ({
   fullPage: false,
 });
 
+const chip = (name: string) => `fieldset .pill:has(b:text-is("${name}"))`;
+
 export const scenes: Scene[] = [
+  {
+    name: "make-printer-back",
+    route: "/",
+    ready: "text=How big?",
+    widths: [1440],
+    fullPage: false,
+    steps: [
+      { waitFor: `${chip("Elegoo Neptune")} >> text=Not reachable` },
+      { waitFor: `${chip("Garage Klipper")} >> text=Not reachable` },
+      { absent: `${SAID} >> text=back online` },
+      elegooBack,
+      reach("klipper-garage", { reachable: true, latencyMs: 6, host: "garage.local", port: 7125 }),
+      { shown: true },
+      { waitFor: `${SAID} >> text=Elegoo Neptune is back online.` },
+      { waitFor: `${SAID} >> text=Garage Klipper is back online.` },
+      { absent: "fieldset .pill >> text=Not reachable" },
+      { waitFor: `${chip("Elegoo Neptune")} span.back` },
+    ],
+  },
   back("printer-back-wide", [1440]),
   back("printer-back-phone", [390]),
   {
