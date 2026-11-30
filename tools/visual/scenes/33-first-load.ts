@@ -2,9 +2,15 @@ import type { Scene, Step } from "../scene.ts";
 import { dialog } from "./13-printers.ts";
 
 const PRINTERS = "**/api/catalog/printers";
-const BELT = "main .state.empty .idle";
+const BELT = "main .state.empty.belt";
 const LIST = "main .lands [data-id='first-job']";
-const mk4 = { id: "mk4", transportId: "moonraker", name: "MK4", address: "10.0.0.9", hasSecrets: false };
+const mk4 = {
+  id: "mk4",
+  transportId: "moonraker",
+  name: "MK4",
+  address: "10.0.0.9",
+  hasSecrets: false,
+};
 const field = (name: string) => `${dialog} >> role=textbox[name="${name}"s]`;
 
 const noJobs: Step[] = [
@@ -13,7 +19,7 @@ const noJobs: Step[] = [
   { fulfill: "**/api/jobs-history/counts", status: 200, json: { done: 0, failed: 0, canceled: 0 } },
   { click: ".pill >> text=Printed" },
   { click: ".pill >> text=All" },
-  { waitFor: `${BELT} .bin` },
+  { waitFor: `${BELT} >> text=No jobs yet` },
 ];
 
 const firstJob = {
@@ -56,7 +62,7 @@ const printerLands = (name: string, widths: (390 | 1440)[]): Scene => ({
   steps: [
     { fulfill: PRINTERS, method: "GET", status: 200, json: [] },
     { follow: "/printers" },
-    { waitFor: "main .state.empty svg.art" },
+    { waitFor: "main .state.empty.printer" },
     { wait: 600 },
     { click: "main .state button >> text=Add a printer" },
     { waitFor: `${dialog} >> text=Printer software` },
@@ -78,8 +84,13 @@ export const scenes: Scene[] = [
     ready: "h1",
     steps: [
       ...noJobs,
-      { computed: `${BELT} .treads`, property: "animation-name", matches: "creep$" },
-      { computed: `${BELT} .treads`, property: "animation-play-state", matches: "^running$" },
+      { computed: BELT, pseudo: "::before", property: "animation-name", matches: "creep$" },
+      {
+        computed: BELT,
+        pseudo: "::before",
+        property: "animation-play-state",
+        matches: "^running$",
+      },
       { wait: 300 },
     ],
   },
@@ -90,7 +101,11 @@ export const scenes: Scene[] = [
     widths: [1440],
     fullPage: false,
     reducedMotion: true,
-    steps: [...noJobs, { still: "main .state.empty", ms: 600 }],
+    steps: [
+      ...noJobs,
+      { computed: BELT, pseudo: "::before", property: "animation-name", matches: "^none$" },
+      { still: "main .state.empty", ms: 600 },
+    ],
   },
   jobArrives("jobs-first-arrives-wide", [1440]),
   jobArrives("jobs-first-arrives-phone", [390]),
