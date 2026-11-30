@@ -143,6 +143,8 @@ test("one page's change captures only the scenes that reach it", () => {
     "jobs-lazy-down",
     "jobs-lazy-recover",
     "jobs-lazy-hang",
+    "jobs-older-busy-wide",
+    "jobs-older-busy-phone",
   ])
     expect(jobs).toContain(scene);
   const first = named("packages/web/src/lib/components/FirstPrinter.svelte");

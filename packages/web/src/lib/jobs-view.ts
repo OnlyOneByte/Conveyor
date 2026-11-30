@@ -27,6 +27,7 @@ export interface JobsView {
   loaded: boolean;
   down: boolean;
   more: boolean;
+  fetching: boolean;
   since: number | undefined;
 }
 
@@ -39,6 +40,7 @@ const start: JobsView = {
   loaded: false,
   down: false,
   more: false,
+  fetching: false,
   since: undefined,
 };
 
@@ -143,21 +145,26 @@ export function createJobsView(day: () => string | null, timing = TIMING, wordin
   }
 
   async function choose(filter: Filter) {
-    set({ filter, loaded: false, settled: [] });
+    set({ filter, loaded: false, settled: [], fetching: false });
     await load();
   }
 
   async function older() {
-    const { filter, settled, since } = get(view);
+    const { filter, settled, since, fetching } = get(view);
+    if (fetching) return;
+    set({ fetching: true });
+    const at = req.now();
+    const signal = AbortSignal.timeout(timing.deadline);
     const got = await req.keep(
-      req.now(),
-      fetchPage(filter, settled.at(-1), since).catch(() => null),
+      at,
+      within(fetchPage(filter, settled.at(-1), since, fetch, signal), signal).catch(() => null),
     );
     const next = got?.value;
+    const said = got && next ? await words : undefined;
+    if (at === req.now()) set({ fetching: false });
     if (!got) return;
     if (!next) return void announce("Couldn't load older jobs. Try again.", "assertive");
     const { catalog } = get(view);
-    const said = await words;
     set({
       settled: mergeSettled(
         get(view).settled,
@@ -165,6 +172,7 @@ export function createJobsView(day: () => string | null, timing = TIMING, wordin
       ),
       more: next.length === PAGE,
     });
+    void announce(next.length ? `Showing ${next.length} older jobs.` : "There are no older jobs.");
   }
 
   return { subscribe: view.subscribe, refresh, poll, load, choose, older, markDown };

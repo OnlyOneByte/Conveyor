@@ -19,6 +19,8 @@ let stuck = false;
 let asked: string[];
 let fetchSpy: ReturnType<typeof spyOn>;
 let aborted = 0;
+let holding = false;
+let holds: (() => void)[] = [];
 const document$ = Object.getOwnPropertyDescriptor(globalThis, "document");
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -28,6 +30,8 @@ beforeEach(() => {
   asked = [];
   stuck = false;
   aborted = 0;
+  holding = false;
+  holds = [];
   routes = {
     "/api/catalog/printers": catalog.printers,
     "/api/generators": catalog.generators,
@@ -38,6 +42,7 @@ beforeEach(() => {
   const fake = async (input: string | URL | Request, init?: RequestInit) => {
     const path = String(input);
     asked.push(path);
+    if (holding && path.includes("before=")) await new Promise<void>((go) => holds.push(go));
     if (stuck && path.startsWith("/api/jobs-history?")) {
       await new Promise((_, fail) =>
         init?.signal?.addEventListener("abort", () => {
@@ -87,7 +92,7 @@ describe("a job finishing while the Jobs list is open", () => {
   });
 
   test("a history that never answers neither freezes the live list nor piles up", async () => {
-    const view = createJobsView(() => null, FAST);
+    const view = createJobsView(() => null, { wait: 20, deadline: 1000 });
     await view.load();
     asked = [];
     stuck = true;
@@ -97,7 +102,7 @@ describe("a job finishing while the Jobs list is open", () => {
     await view.poll();
     await view.poll();
     expect(history()).toHaveLength(1);
-    await pause(FAST.deadline + 20);
+    while (!aborted) await pause(10);
     expect(aborted).toBe(1);
     expect(get(view).down).toBe(true);
     stuck = false;
@@ -171,5 +176,66 @@ describe("row wording that failed to load", () => {
     routes["/api/jobs-history?"] = [entry("d0", "done", at(8))];
     await view.older();
     expect(get(view).settled.map((row) => row.id)).toEqual(["d1", "d0"]);
+  });
+});
+
+describe("Show older jobs", () => {
+  const olderAsked = () => history().filter((path) => path.includes("before="));
+
+  test("a second click while a page loads sends no second request", async () => {
+    const view = createJobsView(() => null, FAST);
+    await view.load();
+    stuck = true;
+    const first = view.older();
+    const second = view.older();
+    expect(get(view).fetching).toBe(true);
+    await Promise.all([first, second]);
+    expect([olderAsked().length, aborted]).toEqual([1, 1]);
+  });
+
+  test("a page that never answers gives up at the deadline and ends the busy state", async () => {
+    const view = createJobsView(() => null, FAST);
+    await view.load();
+    stuck = true;
+    await view.older();
+    expect([get(view).fetching, aborted]).toEqual([false, 1]);
+    stuck = false;
+    routes["/api/jobs-history?"] = [entry("d0", "done", at(8))];
+    await view.older();
+    expect(get(view).settled.map((row) => row.id)).toContain("d0");
+  });
+
+  test("a filter change clears the busy state, and the old page lands nowhere", async () => {
+    const view = createJobsView(() => null, FAST);
+    await view.load();
+    stuck = true;
+    const pending = view.older();
+    stuck = false;
+    await view.choose("failed");
+    expect(get(view).fetching).toBe(false);
+    await pending;
+    expect(get(view).fetching).toBe(false);
+    expect(get(view).filter).toBe("failed");
+  });
+
+  test("an old filter's page that answers late lands nowhere and leaves the new filter busy", async () => {
+    const view = createJobsView(() => null, { wait: 20, deadline: 5000 });
+    await view.load();
+    routes["/api/jobs-history?limit=50&before="] = [entry("stale", "done", at(7))];
+    holding = true;
+    const old = view.older();
+    await view.choose("failed");
+    const current = view.older();
+    expect([get(view).fetching, holds.length]).toEqual([true, 2]);
+    holds[0]?.();
+    await old;
+    expect(get(view).settled.map((row) => row.id)).not.toContain("stale");
+    expect(get(view).fetching).toBe(true);
+    const sent = olderAsked().length;
+    await view.older();
+    expect(olderAsked().length).toBe(sent);
+    holds[1]?.();
+    await current;
+    expect(get(view).fetching).toBe(false);
   });
 });
