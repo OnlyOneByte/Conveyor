@@ -42,7 +42,7 @@ jobs:
     name: visual
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
@@ -114,6 +114,7 @@ jobs:
 
       - name: Capture base
         id: before
+        timeout-minutes: 25
         if: github.event_name == 'pull_request'
         continue-on-error: true
         env:
@@ -124,6 +125,7 @@ jobs:
 
       - name: Capture merge commit
         id: after
+        timeout-minutes: 25
         continue-on-error: true
         env:
           ONLY: ${{ steps.pick.outputs.only }}
