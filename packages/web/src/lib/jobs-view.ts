@@ -16,6 +16,7 @@ import {
   type Row,
   settledRow,
 } from "./jobs-list";
+import type { RowWords } from "./row-words";
 
 export interface JobsView {
   filter: Filter;
@@ -42,12 +43,18 @@ const start: JobsView = {
 };
 
 const TIMING = { wait: 1500, deadline: 10_000 };
+const loadWords = (): Promise<RowWords | undefined> =>
+  import("./row-words").then(
+    (m) => m.rowWords,
+    () => undefined,
+  );
 
 export function createJobsView(day: () => string | null, timing = TIMING) {
   const view = writable<JobsView>(start);
   const set = (patch: Partial<JobsView>) => view.update((now) => ({ ...now, ...patch }));
   const req = latest();
   const markDown = () => set({ down: true });
+  const words = loadWords();
 
   async function refresh(at = req.now(), signal?: AbortSignal) {
     const { filter, since, counts } = get(view);
@@ -56,12 +63,13 @@ export function createJobsView(day: () => string | null, timing = TIMING) {
       Promise.all([
         fetchPage(filter, undefined, since, fetch, signal),
         fetchCounts(since, fetch, signal).catch(() => counts),
+        words,
       ]),
     );
     if (!got) return;
-    const [first, total] = got.value;
+    const [first, total, said] = got.value;
     const { catalog, loaded, settled } = get(view);
-    const fresh = first.map((entry) => settledRow(entry, catalog, Date.now()));
+    const fresh = first.map((entry) => settledRow(entry, catalog, Date.now(), said));
     set({
       settled: loaded ? mergeSettled(settled, fresh) : fresh,
       ...(loaded ? {} : { more: first.length === PAGE }),
@@ -134,10 +142,11 @@ export function createJobsView(day: () => string | null, timing = TIMING) {
     if (!got) return;
     if (!next) return void announce("Couldn't load older jobs. Try again.", "assertive");
     const { catalog } = get(view);
+    const said = await words;
     set({
       settled: mergeSettled(
         get(view).settled,
-        next.map((entry) => settledRow(entry, catalog, Date.now())),
+        next.map((entry) => settledRow(entry, catalog, Date.now(), said)),
       ),
       more: next.length === PAGE,
     });
