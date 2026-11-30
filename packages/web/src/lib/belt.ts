@@ -11,6 +11,13 @@ export const MAX_SOCKETS = 10;
 export const FAILS_TO_CLEAR = 2;
 export const COVERED_MS = 10_000;
 
+export const within = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    work.then(resolve, reject);
+  });
+
 export interface Socket {
   onmessage: ((message: MessageEvent) => void) | null;
   onclose: ((event: CloseEvent) => void) | null;
@@ -117,8 +124,7 @@ export function createBelt(
 
   async function poll() {
     const mine = ++asked;
-    const signal = deadline();
-    const live = await feed.active(signal).catch(() => null);
+    const live = await feed.active(deadline()).catch(() => null);
     if (mine < applied) return;
     if (!live) {
       if (++failures < FAILS_TO_CLEAR || offline) return;
@@ -131,13 +137,13 @@ export function createBelt(
     failures = 0;
     if (offline) tell([{ level: "polite", text: "Conveyor is back" }]);
     offline = false;
-    const catalog = await feed.catalog().catch(() => null);
+    const catalog = await within(feed.catalog(), deadline()).catch(() => null);
     const seen = new Set(live.map((view) => view.jobId));
     const gone = [...known.values()].filter((job) => !seen.has(job.id));
     const lost: News[] = [];
     const ends = await Promise.all(
       gone.map(async (job) => {
-        const event = await feed.final(job.id, signal).catch(() => {
+        const event = await feed.final(job.id, deadline()).catch(() => {
           lost.push({
             level: "polite",
             text: `${shortName(job.name)} left the belt; its job page has how it ended`,

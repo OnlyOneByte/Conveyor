@@ -63,7 +63,7 @@ describe("the belt's requests give up", () => {
     expect(asked).toBe(2);
   });
 
-  test("a hung read of how a job ended is cut off by the same poll's deadline", async () => {
+  test("a hung read of how a job ended is cut off at its deadline", async () => {
     let live = [{ jobId: "j1", state: "queued" as const, at: 1 }];
     const feed: Feed = {
       active: async () => live,
@@ -86,7 +86,7 @@ describe("the belt's requests give up", () => {
       settled = true;
     });
     await flush();
-    made[1]?.abort();
+    for (const controller of made) controller.abort();
     await flush();
     expect(settled).toBe(true);
   });

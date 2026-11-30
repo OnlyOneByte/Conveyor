@@ -1,6 +1,6 @@
 import type { Politeness } from "./announce";
 import { API, type JobHistoryEntry } from "./api";
-import { FETCH_MS, trackJob } from "./belt";
+import { FETCH_MS, trackJob, within } from "./belt";
 import type { Catalog } from "./catalog";
 import { shown, statusError, unreachable } from "./http-error";
 import { rerunRequest } from "./rerun";
@@ -64,7 +64,7 @@ export function createEnds(
     const [finished, needs, catalog] = await Promise.all([
       feed.finished(midnight(now()), signal).catch(missed),
       feed.needsYou(signal).catch(missed),
-      feed.catalog().catch(() => null),
+      within(feed.catalog(), signal).catch(() => null),
     ]);
     if (mine < applied) return false;
     applied = mine;
