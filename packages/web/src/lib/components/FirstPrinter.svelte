@@ -15,7 +15,7 @@
 </script>
 
 {#if none}
-  <StateCard level={add ? "h2" : "h3"} title="Add your first printer">
+  <StateCard level={add ? "h2" : "h3"} title="Add your first printer" art={add ? "printer" : null}>
     <p>Conveyor sends each job to a printer you add. It needs a name and the printer's address.</p>
     {#if add}
       <button

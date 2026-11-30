@@ -124,7 +124,7 @@
 <section class="make" aria-labelledby="make-title">
   <MakeMat preview={gen?.preview?.module === "gridfinity"} {params} {file} {upload} />
   <form class="order" on:submit|preventDefault={print}>
-    <div class="fields">
+    <div class="fields enter">
       <h1 id="make-title" tabindex="-1">What are we making?</h1>
       {#if generators.length}
         <SourceTabs {tabs} bind:value={tab} panel="make-source" />

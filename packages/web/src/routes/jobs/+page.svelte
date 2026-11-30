@@ -28,6 +28,7 @@
   let chosen: string | undefined;
   let asking: Row | null = null;
   let root: HTMLElement;
+  let waited = false;
 
   $: ({ filter, live, settled, counts, loaded, down, more, since } = $view);
   $: groups = groupRows(
@@ -37,9 +38,10 @@
   );
   $: rows = groups.flatMap((g) => g.rows);
   $: current = rows.find((row) => row.id === chosen) ?? rows[0];
+  $: if (loaded && !down && !rows.length && filter === "all" && since === undefined) waited = true;
 
   async function choose(next: Filter) {
-    chosen = undefined;
+    [chosen, waited] = [undefined, false];
     await view.choose(next);
   }
 
@@ -109,7 +111,7 @@
   {#if !loaded}<JobsState kind="loading" {filter} />{:else if down}<JobsState kind="down" {filter} retry={reload} />{/if}
   {#if loaded && !down && !rows.length}<JobsState kind="empty" {filter} today={since !== undefined} />
   {:else if rows.length}
-    <JobList {groups} selected={current?.id} pick={(id) => (chosen = id)} />
+    <div class={waited ? "lands" : "enter"}><JobList {groups} selected={current?.id} pick={(id) => (chosen = id)} /></div>
     {#if more && filter !== "live"}<button class="btn older" type="button" on:click={view.older}>Show older jobs</button>{/if}
     {#if $singleKeyShortcuts}<p class="keys"><kbd>J</kbd> <kbd>K</kbd> move <kbd>↵</kbd> open <kbd>C</kbd> cancel <kbd>R</kbd> retry <kbd>/</kbd> filter</p>{/if}
   {/if}

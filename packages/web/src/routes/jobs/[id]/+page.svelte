@@ -55,7 +55,7 @@
     <button class="btn primary" type="button" on:click={() => refreshAll()}>Try again</button>
   </section>
 {:else if shown && JobPage}
-  <svelte:component this={JobPage} data={shown} />
+  <div class="enter"><svelte:component this={JobPage} data={shown} /></div>
 {:else}
   <Skeleton kind="receipt" count={4} label="Loading the job" />
 {/if}

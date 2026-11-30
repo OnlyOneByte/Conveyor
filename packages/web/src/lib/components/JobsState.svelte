@@ -33,7 +33,7 @@
     </button>
   </StateCard>
 {:else}
-  <StateCard title={today ? "Nothing finished today" : EMPTY[filter]}>
+  <StateCard title={today ? "Nothing finished today" : EMPTY[filter]} art={filter === "all" && !today ? "belt" : null}>
     {#if filter === "all" && !today}
       <p>Jobs show up here as soon as you print one.</p>
       <a class="btn primary" href="/">Make something</a>
