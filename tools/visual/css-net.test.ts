@@ -8,6 +8,7 @@ import {
   cssReport,
   logsDir,
   needsServiceWorker,
+  SHOT_BROWSER,
   shotContextOptions,
   shotNetwork,
   watchShot,
@@ -128,6 +129,10 @@ test("Caddy lines keep only the shot's errors, without query strings or headers"
   ]);
   expect(kept.join("")).not.toContain("s3cret");
   expect(kept.join("")).not.toContain("k3y");
+});
+
+test("shots launch Chromium with whole-tile raster, so the same page gives the same pixels every run", () => {
+  expect(SHOT_BROWSER.args).toContain("--disable-partial-raster");
 });
 
 test("each shot's context blocks the service worker, except where a scene goes offline through it", () => {
