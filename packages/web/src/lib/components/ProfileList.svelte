@@ -113,6 +113,7 @@
   }
   .n { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s0); }
   .t { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+  .t b { min-width: 0; overflow-wrap: anywhere; }
   .facts { font: 500 var(--fs-chip) var(--mono); color: var(--muted); }
   .go { display: inline-flex; align-items: center; gap: var(--s1); }
   .go svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; }
