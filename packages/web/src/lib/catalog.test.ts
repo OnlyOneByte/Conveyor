@@ -33,4 +33,27 @@ describe("the shared catalog", () => {
     expect(fetched).toHaveBeenCalledTimes(6);
     fetched.mockRestore();
   });
+
+  test("aborts both of its requests at its deadline instead of leaving them open", async () => {
+    const aborted: string[] = [];
+    const hang = (url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_, refuse) =>
+        init?.signal?.addEventListener("abort", () => {
+          aborted.push(new URL(String(url), "http://x").pathname);
+          refuse(init.signal?.reason);
+        }),
+      );
+    const hung = spyOn(globalThis, "fetch").mockImplementation(
+      Object.assign(hang, { preconnect: fetch.preconnect }),
+    );
+    try {
+      const controller = new AbortController();
+      const load = loadCatalog(3e12, () => controller.signal).catch(() => "refused");
+      controller.abort();
+      expect(await load).toBe("refused");
+      expect(aborted.sort()).toEqual(["/api/catalog/printers", "/api/generators"]);
+    } finally {
+      hung.mockRestore();
+    }
+  });
 });
