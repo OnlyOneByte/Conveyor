@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { join } from "node:path";
 import {
   entriesFor,
@@ -175,4 +176,16 @@ test("shared styles, tooling, other packages and deleted files capture everythin
     "packages/web/src/service-worker/index.ts",
   ])
     expect(pick(changed).all).toBe(true);
+});
+
+test("a selection reads each source file once, however many scenes reach it", () => {
+  const reads = spyOn(fs, "readFileSync");
+  try {
+    pick("packages/web/src/routes/settings/+page.svelte");
+    const files = reads.mock.calls.map(([file]) => String(file));
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.length).toBe(new Set(files).size);
+  } finally {
+    reads.mockRestore();
+  }
 });
