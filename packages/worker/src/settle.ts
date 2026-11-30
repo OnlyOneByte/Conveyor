@@ -8,7 +8,6 @@ import {
   type Note,
   type NoteText,
   note,
-  notesText,
   noteText,
   StageError,
 } from "@conveyor/shared";
@@ -30,7 +29,7 @@ const HISTORY_ATTEMPTS = 3;
 const DEFAULT_HISTORY_RETRY_MS = 250;
 
 const noted = (run: Run, first?: Note): NoteText | undefined =>
-  joinNotes(first && noteText(first), run.priorNotes, notesText(run.notes));
+  joinNotes(first && noteText(first), run.priorNotes, run.notes);
 
 const removeTree = (path: string) => rm(path, { recursive: true, force: true });
 

@@ -96,3 +96,24 @@ test("a failed resume puts its own reason first, then the first attempt's notes"
   expect(reason).toStartWith("resume failed");
   expect(rest).toContain(noteText(note("profileNotRemoved", "EBUSY: profile in use")));
 });
+
+test("the first attempt's notes come before the resumed run's own", async () => {
+  enqueue("a");
+  const first = worker("w1", printingUntilStopped, {
+    profileCleanup: async () => {
+      throw new Error("EBUSY: profile in use");
+    },
+  });
+  await until(() => row("a").state === "printing" && row("a").submitted_at !== null);
+  await first.stop();
+  const second = worker("w2", done, {
+    readFilament: async () => {
+      throw new Error("no such file");
+    },
+  });
+  await until(() => row("a").state === "done");
+  await second.stop();
+  expect(row("a").notes).toBe(
+    `${noteText(note("profileNotRemoved", "EBUSY: profile in use"))}; ${noteText(note("filamentNotRead", "no such file"))}`,
+  );
+});

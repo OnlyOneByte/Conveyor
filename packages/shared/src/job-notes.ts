@@ -46,7 +46,13 @@ export const notesText = (notes: Note[]): NoteText | undefined =>
 export const storedNotes = (text: string | null | undefined): NoteText | undefined =>
   text ? stamp(text) : undefined;
 
-export const joinNotes = (...texts: (NoteText | undefined)[]): NoteText | undefined => {
-  const kept = [...new Set(texts.flatMap((text) => (text ? text.split("; ") : [])))];
-  return kept.length ? stamp(kept.join("; ")) : undefined;
+export const joinNotes = (
+  first: NoteText | undefined,
+  prior: NoteText | undefined,
+  notes: Note[],
+): NoteText | undefined => {
+  const said = `; ${[first, prior].filter((text) => text !== undefined).join("; ")}; `;
+  const own = notes.map(noteText).filter((text) => !said.includes(`; ${text}; `));
+  const all = [first, prior, ...own].filter((text) => text !== undefined);
+  return all.length ? stamp(all.join("; ")) : undefined;
 };
