@@ -191,3 +191,32 @@ test("a redirect from the history is refused, naming the history query", async (
   })();
   await expect(run).rejects.toThrow("moonraker history query");
 });
+
+describe("a print that is back in standby before the watch saw it print", () => {
+  const STANDBY_ONLY = [stats("standby", 0)];
+
+  test("is done when the job history says completed, as after a worker restart", async () => {
+    const { last, asked } = await ending(STANDBY_ONLY, [job("completed")]);
+    expect(last).toEqual({ state: "done", progress: 1 });
+    expect(asked).toEqual(["?limit=20&order=desc"]);
+  });
+
+  test("is canceled when the job history says cancelled", async () => {
+    const { last } = await ending(STANDBY_ONLY, [job("cancelled")]);
+    expect(last).toEqual({ state: "canceled", message: "print cancelled on printer" });
+  });
+
+  test("keeps waiting while the history has no end for it, then follows the print", async () => {
+    const polls = [
+      ...Array.from({ length: 6 }, () => stats("standby", 0)),
+      stats("printing", 0.5),
+      stats("complete", 1),
+    ];
+    let checks = 0;
+    const { last, asked } = await ending(polls, () =>
+      ++checks < 2 ? [job("completed", "other.gcode")] : [job("in_progress")],
+    );
+    expect(last).toEqual({ state: "done", progress: 1 });
+    expect(asked).toHaveLength(2);
+  });
+});

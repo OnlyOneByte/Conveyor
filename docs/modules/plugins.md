@@ -168,6 +168,10 @@ dropped. Two guards apply to every upload:
     the printer (job history: <why>)". The job settles and the printer is free for the next one, but it is
     never marked done or canceled without the history saying so. A redirect from the history endpoint is refused
     like any other from the printer, and fails the job naming the "moonraker history query".
+  - **Before any `printing` poll:** a watch starts fresh on each status stream, including the resume after a
+    worker restart, so the print may already have ended. Every 3 `standby` polls in a row, the plugin asks the
+    same job history. An entry that records an end settles the job as above; anything else (no entry yet,
+    `in_progress`, a failed request) keeps waiting for the print to start.
   A reply with no `print_stats.state` counts as an unknown state, not `standby`, so it doesn't add to the 3.
 - Print progress (`PrintStatus.print`, on `printing` and `paused` polls): `layer` is
   `print_stats.info.current_layer` and `layers` is `print_stats.info.total_layer` when it is above 0. Klipper
