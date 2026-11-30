@@ -141,4 +141,35 @@ describe("row wording that failed to load", () => {
     await view.poll();
     expect(history()).toEqual([]);
   });
+
+  test("polls that overlap a failing download start one retry and one history refresh", async () => {
+    const error = { stage: "transport", reason: "Unable to connect" };
+    routes["/api/jobs-history?"] = [{ ...entry("f1", "failed", at(8)), error }];
+    let calls = 0;
+    const slow = async () => {
+      calls += 1;
+      await pause(100);
+      return calls === 1 ? undefined : rowWords;
+    };
+    const view = createJobsView(() => null, { wait: 20, deadline: 500 }, slow);
+    const polls = [view.load(), view.poll()];
+    await pause(30);
+    polls.push(view.poll());
+    await pause(30);
+    polls.push(view.poll());
+    await Promise.all(polls);
+    expect([calls, history().length]).toEqual([2, 2]);
+    expect(get(view).settled[0]?.why).toStartWith("Conveyor couldn't reach the printer.");
+  });
+
+  test("a download that never answers times out, so the list and Show older jobs still load", async () => {
+    routes["/api/jobs-history?"] = [entry("d1", "done", at(9))];
+    const hang = () => new Promise<undefined>(() => {});
+    const view = createJobsView(() => null, FAST, hang);
+    await view.load();
+    expect(get(view).settled.map((row) => row.id)).toEqual(["d1"]);
+    routes["/api/jobs-history?"] = [entry("d0", "done", at(8))];
+    await view.older();
+    expect(get(view).settled.map((row) => row.id)).toEqual(["d1", "d0"]);
+  });
 });
