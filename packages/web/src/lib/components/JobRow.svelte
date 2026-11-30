@@ -6,7 +6,7 @@
 </script>
 
 <li>
-  <a class="row s-{row.state}" class:sel={selected} href="/jobs/{row.id}" tabindex={selected ? 0 : -1} data-id={row.id}>
+  <a class="row s-{row.state}" class:sel={selected} class:landed={row.landed} href="/jobs/{row.id}" tabindex={selected ? 0 : -1} data-id={row.id}>
     <span class="g" style="--p: {row.progress}" aria-hidden="true">{row.state === "done" ? "✓" : row.state === "failed" ? "!" : ""}</span>
     <span class="name">
       <b>{row.name}</b>
@@ -58,6 +58,9 @@
   .s-done .g, .s-failed .g { background: var(--ring); }
   .s-done .g::before, .s-failed .g::before { display: none; }
   .s-done .g { --ring: var(--ok); }
+  .landed { animation: arrived var(--t-hop) var(--ease-move); }
+  .landed .g { animation: land var(--t-move) var(--ease-pop) var(--t-fast) both; }
+  @keyframes arrived { from { background: var(--sunk); } }
   .s-failed .g { --ring: var(--err); }
   .s-canceled .g { --ring: var(--off); }
   .s-canceled b { color: var(--muted); text-decoration: line-through; }

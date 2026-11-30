@@ -1,6 +1,7 @@
 import { get, writable } from "svelte/store";
 import { announce } from "./announce";
 import { fetchActiveJobs } from "./api";
+import { within } from "./belt";
 import { midnight } from "./belt-ends";
 import { type Catalog, loadCatalog } from "./catalog";
 import {
@@ -40,17 +41,22 @@ const start: JobsView = {
   since: undefined,
 };
 
-export function createJobsView(day: () => string | null) {
+const TIMING = { wait: 1500, deadline: 10_000 };
+
+export function createJobsView(day: () => string | null, timing = TIMING) {
   const view = writable<JobsView>(start);
   const set = (patch: Partial<JobsView>) => view.update((now) => ({ ...now, ...patch }));
   const req = latest();
   const markDown = () => set({ down: true });
 
-  async function refresh(at = req.now()) {
+  async function refresh(at = req.now(), signal?: AbortSignal) {
     const { filter, since, counts } = get(view);
     const got = await req.keep(
       at,
-      Promise.all([fetchPage(filter, undefined, since), fetchCounts(since).catch(() => counts)]),
+      Promise.all([
+        fetchPage(filter, undefined, since, fetch, signal),
+        fetchCounts(since, fetch, signal).catch(() => counts),
+      ]),
     );
     if (!got) return;
     const [first, total] = got.value;
@@ -63,15 +69,39 @@ export function createJobsView(day: () => string | null) {
     });
   }
 
+  const pending = new Set<string>();
+  let landing: Promise<void> | null = null;
+
+  function land() {
+    const ids = new Set(pending);
+    const signal = AbortSignal.timeout(timing.deadline);
+    landing = within(refresh(undefined, signal), signal)
+      .then(() => {
+        for (const id of ids) pending.delete(id);
+        const { settled, live } = get(view);
+        set({
+          settled: settled.map((row) => (ids.has(row.id) ? { ...row, landed: true } : row)),
+          live: live.filter((row) => !ids.has(row.id)),
+        });
+      }, markDown)
+      .finally(() => {
+        landing = null;
+      });
+    return landing;
+  }
+
   async function poll() {
     const views =
       document.visibilityState === "visible" ? await fetchActiveJobs().catch(() => null) : null;
     if (!views) return;
     const { live, catalog } = get(view);
-    const was = new Set(live.map((row) => row.id));
     const next = views.map((v) => liveRow(v, catalog, Date.now()));
+    for (const { id } of live) if (!next.some((row) => row.id === id)) pending.add(id);
+    if (pending.size) {
+      const wait = new Promise((done) => setTimeout(done, timing.wait));
+      await Promise.race([landing ?? land(), wait]);
+    }
     set({ live: next });
-    if ([...was].some((id) => !next.some((row) => row.id === id))) await refresh().catch(markDown);
   }
 
   async function load() {

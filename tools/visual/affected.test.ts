@@ -125,6 +125,12 @@ test("one page's change captures only the scenes that reach it", () => {
   expect(receipt).not.toContain("settings");
   expect(receipt).toContain("job-detail");
   expect(receipt).toContain("job-detail-failed");
+  const drop = named("packages/web/src/lib/components/UploadDrop.svelte");
+  for (const scene of ["make-drop-stl-wide", "make-drop-stl-phone", "make-drop-wrong"])
+    expect(drop).toContain(scene);
+  const row = named("packages/web/src/lib/components/JobRow.svelte");
+  for (const scene of ["jobs-row-lands-wide", "jobs-row-revisit", "jobs-row-filter"])
+    expect(row).toContain(scene);
   expect(named("packages/web/src/lib/job-live.test.ts", "docs/x.md")).toEqual([]);
 });
 
