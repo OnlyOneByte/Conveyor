@@ -110,8 +110,9 @@
     min-height: 54px; padding: 0 var(--s5); border: 0; border-radius: var(--r-chip);
     background: var(--accent); color: var(--accent-ink); font-size: var(--fs-section); font-weight: 800;
   }
-  button.print { transition: background-color var(--t-move) var(--ease-move), color var(--t-move); }
-  .print.sent { background: var(--ok); color: var(--bg); animation: land var(--t-move) var(--ease-pop); }
+  button.print { transition: none; }
+  .print.sent { background: var(--ok); color: var(--bg); animation: pop var(--t-move) var(--ease-pop); }
+  @keyframes pop { from { scale: 0.92; } }
   a.print { display: inline-flex; align-items: center; flex: none; text-decoration: none; }
   @media (hover: hover) { .print:hover:not(:disabled) { box-shadow: 0 0 0 3px var(--dock-ink); } }
   .print:focus-visible { outline: 3px solid var(--dock-ink); outline-offset: 3px; }

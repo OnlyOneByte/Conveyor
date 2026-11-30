@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { onMount, tick } from "svelte";
+  import { announce } from "#lib/announce.js";
   import {
     type CatalogPrinter,
     type CatalogProfile,
@@ -7,6 +8,8 @@
     fetchPrinterReachable,
   } from "#lib/api.js";
   import { printerStatus } from "#lib/make.js";
+  import { REACH_MS } from "#lib/printer-status.js";
+  import { type Reach, reachNews } from "#lib/reach-news.js";
   import Notice from "./Notice.svelte";
 
   export let printers: CatalogPrinter[];
@@ -27,13 +30,30 @@
     () => (busy = null),
   );
 
+  let seen = new Map<string, Reach>();
+  let back = new Set<string>();
+
   async function probe(id: string) {
     asked.add(id);
     const answer = await fetchPrinterReachable(id).catch(() => null);
     if (!answer) return;
     answered = new Set([...answered, id]);
-    if (!answer.reachable) unreachable = new Set([...unreachable, id]);
+    const name = printers.find((p) => p.id === id)?.name ?? id;
+    const news = reachNews(seen, [{ id, name, reach: answer.reachable ? "up" : "down" }]);
+    seen = news.next;
+    if (news.said) void announce(news.said);
+    back = new Set([...back, ...news.back]);
+    unreachable = answer.reachable
+      ? new Set([...unreachable].filter((other) => other !== id))
+      : new Set([...unreachable, id]);
   }
+
+  onMount(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") for (const id of unreachable) void probe(id);
+    }, REACH_MS);
+    return () => clearInterval(timer);
+  });
 
   $: for (const { id } of printers) if (!asked.has(id)) void probe(id);
 
@@ -56,7 +76,7 @@
       {@const status = printerStatus(printer.id, busy, unreachable, answered)}
       <label class="pill" title={printer.name}>
         <input type="radio" name="printer" value={printer.id} bind:group={printerId} />
-        <b>{printer.name}</b>{#if status}<span><span class="sr">, </span>{status}</span>{/if}
+        <b>{printer.name}</b>{#if status}<span class:back={back.has(printer.id)}><span class="sr">, </span>{status}</span>{/if}
       </label>
     {/each}
   </div>
@@ -100,6 +120,8 @@
     min-width: 0; overflow: hidden; font-weight: inherit; text-overflow: ellipsis; white-space: nowrap;
   }
   .pill span { flex: none; font: 500 var(--fs-mono) var(--mono); color: var(--muted); }
+  .pill span.back { animation: pop var(--t-move) var(--ease-pop); }
+  @keyframes pop { from { scale: 0.8; } }
   .many {
     flex-direction: column; flex-wrap: nowrap;
     max-height: calc(var(--s1-5) + 4.5 * var(--row) + 4 * var(--s2));
