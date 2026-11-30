@@ -12,6 +12,7 @@ import {
   sqliteRetentionState,
   startRetention,
 } from "./retention.js";
+import { strandedJobs } from "./stranded.js";
 
 export interface StartedWorker {
   mode: string;
@@ -30,6 +31,11 @@ export async function startWorker(env: Record<string, string | undefined>): Prom
   engineTimeoutMs(env);
   checkPluginSettings(env);
   const db = openDb(env.DB_PATH);
+  const stranded = await strandedJobs(mode, db, env, (message) => logger.warn(message));
+  if (stranded) {
+    db.close();
+    throw new Error(stranded);
+  }
   const dirs = {
     dataDir: env.DATA_DIR ?? "/data",
     uploadDir: uploadSettings(env).dir,

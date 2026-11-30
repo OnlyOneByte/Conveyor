@@ -55,6 +55,14 @@ experimental. The api reads the flag through the same `queueMode`, so the two ca
 Compose passes one `${CONVEYOR_QUEUE:-redis}` and one `${CONVEYOR_QUEUE_UNSTABLE:-}` to both the api and the
 worker, so in a normal install they always run the same queue; `queue-mode.test.ts` checks both services.
 
+Before it starts either loop, `main.ts` asks `strandedJobs` (`stranded.ts`) whether the other queue still holds
+work. In `redis` mode it counts unsettled rows in the SQLite `jobs` table. Redis mode writes only settled rows, so
+any other row was left by the SQLite queue. In `sqlite` mode, when `REDIS_URL` is set, it counts BullMQ's waiting,
+delayed, prioritized, active and waiting-children jobs in `conveyor-jobs`, giving Redis
+`REDIS_CHECK_MS` (3 s) to answer. A count above zero exits with code 1 and a message naming the count and the mode
+to switch back to ([self-hosting.md](../self-hosting.md#switching-the-job-queue)). A Redis that can't be reached
+logs a warning and the worker starts, because the SQLite queue doesn't need Redis.
+
 In both modes `main.ts` starts `startHeartbeat` (`heartbeat.ts`). It writes `{ at, engines }` to the
 `worker_heartbeat:<id>` row of the `meta` table at start and every 15 seconds. `<id>` is `CONVEYOR_WORKER_ID`, or
 else the host name, so each worker has its own row; two workers outside containers on one machine need distinct
