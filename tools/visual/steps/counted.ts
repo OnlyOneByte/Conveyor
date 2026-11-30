@@ -13,10 +13,15 @@ export const step: StepRunner = {
     const done = await page.evaluate(async () => {
       const now = new Date();
       const since = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-      const r = await fetch(`/api/jobs-history/counts?since=${since}`);
+      const r = await fetch(`/api/jobs-history/counts?since=${since}`, {
+        signal: AbortSignal.timeout(10_000),
+      });
       if (!r.ok) throw new Error(`counts answered ${r.status}`);
-      const counts: { done: number } = await r.json();
-      return counts.done;
+      const counts: unknown = await r.json();
+      const done =
+        typeof counts === "object" && counts !== null && "done" in counts ? counts.done : null;
+      if (typeof done !== "number") throw new Error(`counts answered ${JSON.stringify(counts)}`);
+      return done;
     });
     const shown = (text: RegExp) =>
       page.locator("#belt").getByText(text).locator("visible=true").first();
