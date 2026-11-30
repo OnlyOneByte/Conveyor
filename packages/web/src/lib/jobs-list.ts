@@ -24,7 +24,6 @@ export const FILTERS: readonly { id: Filter; label: string }[] = [
 ];
 
 export const PAGE = 50;
-export const CANCEL_DOWN = "The cancel prompt didn't load. Check your connection, then try again.";
 export const DAY_MS = 86_400_000;
 
 export interface Row {

@@ -70,11 +70,6 @@ export const scenes: Scene[] = [
       { click: ".pill >> text=Failed" },
       { waitFor: "a.row.s-failed" },
       { absent: "a.row .note" },
-      { click: ".pill >> text=All" },
-      { waitFor: "[data-id='on-belt']" },
-      { press: "c" },
-      { waitFor: "[aria-live=assertive] >> text=The cancel prompt didn't load." },
-      { absent: "dialog[open]" },
     ],
   },
 ];

@@ -6,7 +6,6 @@
   import JobList from "#lib/components/JobList.svelte";
   import JobsState from "#lib/components/JobsState.svelte";
   import {
-    CANCEL_DOWN,
     canCancel,
     cancelRow,
     FILTERS,
@@ -20,8 +19,7 @@
   import { singleKeyShortcuts } from "#lib/preferences.js";
   import { step } from "#lib/shortcuts.js";
   import { shortName } from "#lib/track.js";
-  import type Dialog from "#lib/ui/Dialog.svelte";
-  import { loadDialog } from "#lib/ui/load-dialog.js";
+  import Dialog from "#lib/ui/Dialog.svelte";
   import { afterNavigate } from "$app/navigation";
   import { page } from "$app/state";
 
@@ -30,7 +28,6 @@
   let chosen: string | undefined;
   let asking: Row | null = null;
   let root: HTMLElement;
-  let Confirm: typeof Dialog | null = null;
   let waited = false;
 
   $: ({ filter, live, settled, counts, loaded, down, more, since } = $view);
@@ -77,13 +74,10 @@
     await view.poll();
   }
 
-  async function ask(row: Row | undefined) {
-    if (!row || !canCancel(row))
-      return announce("Only a job on the belt can be canceled.", "polite");
-    Confirm ??= await loadDialog();
-    if (Confirm) [asking, confirming] = [row, true];
-    else announce(CANCEL_DOWN, "assertive");
-  }
+  const ask = (row: Row | undefined) => {
+    if (row && canCancel(row)) [asking, confirming] = [row, true];
+    else void announce("Only a job on the belt can be canceled.", "polite");
+  };
   afterNavigate(() => void choose(filter));
 
   onMount(() => {
@@ -123,15 +117,13 @@
   {/if}
 </section>
 
-{#if Confirm}
-<svelte:component this={Confirm} title={asking ? `Cancel ${shortName(asking.name)}?` : ""} bind:open={confirming}>
+<Dialog title={asking ? `Cancel ${shortName(asking.name)}?` : ""} bind:open={confirming}>
   <p>It stops where it is, and this can't be undone.</p>
   <svelte:fragment slot="actions">
     <button class="btn" type="button" on:click={() => (confirming = false)}>Keep it</button>
     <button class="btn danger" type="button" on:click={() => asking && cancel(asking)}>Cancel job</button>
   </svelte:fragment>
-</svelte:component>
-{/if}
+</Dialog>
 
 <style>
   .jobs { display: grid; gap: var(--s3); }
