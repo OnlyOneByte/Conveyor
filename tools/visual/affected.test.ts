@@ -156,6 +156,7 @@ test("one page's change captures only the scenes that reach it", () => {
     expect(rows).toContain(scene);
   const job = named("packages/web/src/routes/jobs/[id]/JobPage.svelte");
   for (const scene of ["job-page-phone", "job-page-wide"]) expect(job).toContain(scene);
+  expect(named("packages/web/src/lib/components/JobRow.svelte")).toContain("jobs-row-names");
   const first = named("packages/web/src/lib/components/FirstPrinter.svelte");
   for (const scene of ["printers-first-lands-wide", "printers-first-lands-phone"])
     expect(first).toContain(scene);

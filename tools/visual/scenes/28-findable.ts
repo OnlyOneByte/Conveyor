@@ -17,7 +17,7 @@ const failed = {
   updatedAt: Date.UTC(2026, 0, 1, 12, 5),
 };
 
-const SETTINGS_TAB = "nav.tabs a[href='/settings']";
+const SETTINGS_TAB = "nav.tabs:visible a[href='/settings']";
 const ONLY_SETTINGS = [
   { waitFor: `${SETTINGS_TAB}[aria-current='page']` },
   { absent: "nav.tabs a[aria-current='page']:not([href='/settings'])" },

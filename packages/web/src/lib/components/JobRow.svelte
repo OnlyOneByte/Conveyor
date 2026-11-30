@@ -3,19 +3,25 @@
 
   export let row: Row;
   export let selected = false;
+
+  $: label = [row.name, row.printer && `on ${row.printer}`, row.status, row.time]
+    .filter(Boolean)
+    .join(", ");
+  $: more = [row.why && `why-${row.id}`, row.note && `note-${row.id}`].filter(Boolean).join(" ");
 </script>
 
 <li>
-  <a class="row s-{row.state}" class:sel={selected} class:landed={row.landed} href="/jobs/{row.id}" tabindex={selected ? 0 : -1} data-id={row.id}>
+  <a class="row s-{row.state}" class:sel={selected} class:landed={row.landed} href="/jobs/{row.id}" tabindex={selected ? 0 : -1} data-id={row.id} aria-describedby={more || undefined}>
+    <span class="sr">{label}</span>
     <span class="g" style="--p: {row.progress}" aria-hidden="true">{row.state === "done" ? "✓" : row.state === "failed" ? "!" : ""}</span>
     <span class="name">
-      <b>{row.name}</b>
-      {#if row.why}<span class="why"><span class="sr">, </span>{row.why}</span>{/if}
-      {#if row.note}<span class="note"><span class="sr">, </span>Note: {row.note}</span>{/if}
+      <b aria-hidden="true">{row.name}</b>
+      {#if row.why}<span class="why" id="why-{row.id}" aria-hidden="true">{row.why}</span>{/if}
+      {#if row.note}<span class="note" id="note-{row.id}" aria-hidden="true">Note: {row.note}</span>{/if}
     </span>
-    {#if row.printer}<span class="pr" title={row.printer}><span class="sr">, on </span>{row.printer}</span>{/if}
-    <span class="st"><span class="sr">, </span>{row.status}</span>
-    <span class="tm"><span class="sr">, </span>{row.time}</span>
+    {#if row.printer}<span class="pr" title={row.printer} aria-hidden="true">{row.printer}</span>{/if}
+    <span class="st" aria-hidden="true">{row.status}</span>
+    <span class="tm" aria-hidden="true">{row.time}</span>
   </a>
 </li>
 

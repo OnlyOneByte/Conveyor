@@ -62,7 +62,7 @@ export const scenes: Scene[] = [
     steps: [
       { click: "button:has-text('Try again')" },
       { waitFor: "text=How big? >> visible=true" },
-      { waitFor: "nav[aria-label='Main']" },
+      { waitFor: "nav[aria-label='Main']:visible" },
       { absent: "h1 >> text=Can't reach Conveyor" },
       { absent: "text=Still can't reach Conveyor" },
     ],
