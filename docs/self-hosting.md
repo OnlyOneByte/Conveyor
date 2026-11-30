@@ -458,6 +458,23 @@ docker compose run --rm --no-deps --user 0 --cap-add CHOWN --cap-add DAC_READ_SE
 
 `CHOWN` changes the owner, and `DAC_READ_SEARCH` lets it walk the `0700` directories `redis` already owns. Both exist only for that one container.
 
+## Switching the job queue
+
+`CONVEYOR_QUEUE` picks the queue jobs wait and run in: `redis` (the default) or the experimental `sqlite`. Neither queue can see the other's jobs, so switch with both queues empty:
+
+1. Stop new jobs: don't submit any, and wait until **Jobs › On the belt** is empty. A job that's printing must finish or be canceled first.
+2. Stop the stack (`docker compose stop`), set `CONVEYOR_QUEUE` (and `CONVEYOR_QUEUE_UNSTABLE=1` for `sqlite`) in `.env`, and start it again (`docker compose up -d --wait`).
+
+Job history, printers and profiles live in the database in both modes, so they carry over.
+
+The worker checks the other queue before it runs anything. If jobs are still waiting or running there, it refuses to start and logs how many:
+
+```
+refusing to start: 3 job(s) are still waiting or running in the redis queue, and CONVEYOR_QUEUE=sqlite would never run them. Set CONVEYOR_QUEUE=redis again and let them finish or cancel them, then switch
+```
+
+Compose restarts the worker after each refusal, with a growing delay, so it shows as restarting and the message repeats in `docker compose logs worker`. The api keeps running in the new mode meanwhile and still accepts jobs, which wait in the new queue. Those block the way back: the old mode's worker counts them and refuses in turn. So don't submit jobs until the switch has finished. If some were submitted, cancel them before switching back. After a switch to `sqlite`, they're under **Jobs › On the belt**, and the api cancels a queued job with no worker running. After a switch to `redis`, a queued job doesn't show anywhere until a worker takes it, so cancel it by id with `POST /api/jobs/<id>/cancel`. The id is the `job=` value in Make's address after Print. Then set the old value back, let the old queue's jobs finish or cancel them, and switch again. In `sqlite` mode the worker asks Redis only when `REDIS_URL` is set and Redis answers within 3 seconds. Without a Redis to ask, as with `--scale redis=0`, it logs a warning and starts.
+
 ## Upgrading to a release with the Host allowlist
 
 Breaking change: the API now answers only to `localhost`, `127.0.0.1`, `[::1]`, `CONVEYOR_DOMAIN` and the names in `CONVEYOR_ALLOWED_HOSTS`; any other `Host` gets `421`. If you reach the API by a LAN IP or a name outside Compose, through your own proxy, as `0.0.0.0`, or from a phone in dev, set `CONVEYOR_ALLOWED_HOSTS` to those names before upgrading ([Requests from other sites](#requests-from-other-sites)). Compose with Caddy and the Vite dev server on `localhost` need nothing.
