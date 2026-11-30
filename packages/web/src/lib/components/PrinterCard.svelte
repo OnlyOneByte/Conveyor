@@ -2,6 +2,7 @@
   import { type CatalogPrinter, releasePrinterHold } from "#lib/api.js";
   import { secretFieldFor } from "#lib/printer-secrets.js";
   import type { PrinterCard } from "#lib/printer-status.js";
+  import { toneNews } from "#lib/reach-news.js";
   import Confirm from "./Confirm.svelte";
   import ErrorDetails from "./ErrorDetails.svelte";
 
@@ -37,6 +38,8 @@
     }
   }
 
+  let [was, back] = [card.tone, false];
+  $: if (card.tone !== was) [back, was] = [toneNews(printer.name, was, card.tone), card.tone];
   $: stuck = card.tone === "offline" && card.waiting.length > 0;
   $: waitTitle = !card.waiting.length
     ? "Nothing waiting"
@@ -51,7 +54,7 @@
       <h2 id="printer-{printer.id}" title={printer.name}>{printer.name}</h2>
       <p class="how">{how}</p>
     </div>
-    <span class="pill {card.tone}">{card.status}</span>
+    <span class="pill {card.tone}" class:back>{card.status}</span>
   </header>
   {#if printer.hold}
     <div class="hold" role="status">
@@ -99,7 +102,7 @@
 </Confirm>
 
 <style>
-  .card { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4) var(--s5) var(--s5); }
+  .card { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s4) var(--s5) var(--s5); transition: border-color var(--t-move) var(--ease-move); }
   .card.offline { border: 1.5px solid var(--err); }
   header { display: flex; align-items: flex-start; gap: var(--s3); }
   .t { flex: 1; min-width: 0; }
@@ -112,6 +115,8 @@
   .how { font: 500 var(--fs-chip) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
   .pill { display: inline-flex; align-items: center; gap: var(--s1-5); min-height: 28px; padding: 0 var(--s2-5); border: 1.5px solid currentColor; border-radius: var(--r-pill); font-weight: 700; font-size: var(--fs-chip); white-space: nowrap; }
   .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.back::before { animation: ping var(--t-hop) var(--ease-move); }
+  @keyframes ping { from { box-shadow: 0 0 0 0 currentColor; } to { box-shadow: 0 0 0 8px transparent; } }
   .pill.ready { color: var(--ok); }
   .pill.busy {
     border-color: color-mix(in oklch, var(--live) 80%, var(--paper));

@@ -33,7 +33,9 @@ const handoff = (name: string, width: 390 | 1440): Scene => ({
   steps: [
     ...send(name),
     { waitFor: "button.print.sent:focus >> text=Sent ✓" },
-    { computed: "button.print.sent", property: "animation-name", matches: "land" },
+    { computed: "button.print.sent", property: "animation-name", matches: "pop" },
+    { computed: "button.print", property: "transition-property", matches: "^(none|all)$" },
+    { computed: "button.print", property: "transition-duration", matches: "^0s$" },
     { waitFor: ".handoff[aria-hidden=true]" },
     { waitFor: "[data-belt-in].arrived" },
     { absent: ".handoff" },

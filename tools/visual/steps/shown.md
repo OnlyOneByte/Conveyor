@@ -1,0 +1,1 @@
+`shown` fires `visibilitychange` on the page's document while the tab stays visible, as a browser does when the user comes back to a hidden tab. Anything that re-checks on return runs straight away, so a scene doesn't wait for its timer. `make-printer-back` uses it to drive one round of Make's printer re-check.

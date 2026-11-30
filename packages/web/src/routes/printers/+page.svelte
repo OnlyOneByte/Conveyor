@@ -70,12 +70,12 @@
 
   async function probe() {
     if (document.visibilityState !== "visible") return;
-    await Promise.all(
-      printers.map(async ({ id }) => {
-        const result = await fetchPrinterReachable(id).catch(unreachable);
-        reach = { ...reach, [id]: result };
+    const answers = await Promise.all(
+      printers.map(async ({ id }): Promise<[string, PrinterReachable]> => {
+        return [id, await fetchPrinterReachable(id).catch(unreachable)];
       }),
     );
+    reach = { ...reach, ...Object.fromEntries(answers) };
     printers = await fetchCatalogPrinters().catch(() => printers);
     now = Date.now();
   }
