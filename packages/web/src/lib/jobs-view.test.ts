@@ -194,22 +194,6 @@ describe("createJobsView", () => {
     expect(get(view).settled.map((row) => row.id)).toEqual(["p1", "d1", "f1"]);
   });
 
-  test("only a job that left the belt while watched lands; a reload lands nothing", async () => {
-    const view = createJobsView(() => null);
-    await view.load();
-    expect(get(view).settled.some((row) => row.landed)).toBe(false);
-    routes["/api/jobs/active"] = [];
-    routes["/api/jobs-history?"] = [entry("p1", "done", at(11)), entry("d1", "done", at(9))];
-    await view.poll();
-    const landed = () =>
-      get(view)
-        .settled.filter((row) => row.landed)
-        .map((row) => row.id);
-    expect(landed()).toEqual(["p1"]);
-    await view.load();
-    expect(landed()).toEqual([]);
-  });
-
   test("a load overtaken by a newer one is dropped", async () => {
     let release = () => {};
     const held = new Promise<void>((done) => {

@@ -46,7 +46,8 @@
   class="drop" class:over={drag === "stl"} class:wrong={drag === "wrong"} class:ready class:took
   on:dragenter|preventDefault={(event) => (drag = dragKind(event.dataTransfer))}
   on:dragover|preventDefault={(event) => (drag ??= dragKind(event.dataTransfer))}
-  on:dragleave={leave} on:animationend={() => (took = false)}
+  on:dragleave={leave}
+  on:animationend={(event) => event.target === event.currentTarget && (took = false)}
   on:drop|preventDefault={(event) => take(event.dataTransfer?.files?.[0], true)}
 >
   <input

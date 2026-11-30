@@ -40,7 +40,9 @@ const start: JobsView = {
   since: undefined,
 };
 
-export function createJobsView(day: () => string | null) {
+const TIMING = { wait: 1500, deadline: 10_000 };
+
+export function createJobsView(day: () => string | null, timing = TIMING) {
   const view = writable<JobsView>(start);
   const set = (patch: Partial<JobsView>) => view.update((now) => ({ ...now, ...patch }));
   const req = latest();
@@ -63,23 +65,41 @@ export function createJobsView(day: () => string | null) {
     });
   }
 
+  const pending = new Set<string>();
+  let landing: Promise<void> | null = null;
+
+  function land() {
+    const ids = new Set(pending);
+    const late = new Promise<never>((_, fail) =>
+      setTimeout(() => fail(new Error("history timed out")), timing.deadline),
+    );
+    landing = Promise.race([refresh(), late])
+      .then(() => {
+        for (const id of ids) pending.delete(id);
+        const { settled, live } = get(view);
+        set({
+          settled: settled.map((row) => (ids.has(row.id) ? { ...row, landed: true } : row)),
+          live: live.filter((row) => !ids.has(row.id)),
+        });
+      }, markDown)
+      .finally(() => {
+        landing = null;
+      });
+    return landing;
+  }
+
   async function poll() {
     const views =
       document.visibilityState === "visible" ? await fetchActiveJobs().catch(() => null) : null;
     if (!views) return;
     const { live, catalog } = get(view);
-    const was = new Set(live.map((row) => row.id));
     const next = views.map((v) => liveRow(v, catalog, Date.now()));
-    const gone = new Set([...was].filter((id) => !next.some((row) => row.id === id)));
-    if (!gone.size) {
-      set({ live: next });
-      return;
+    for (const { id } of live) if (!next.some((row) => row.id === id)) pending.add(id);
+    if (pending.size) {
+      const wait = new Promise((done) => setTimeout(done, timing.wait));
+      await Promise.race([landing ?? land(), wait]);
     }
-    await refresh().catch(markDown);
-    const settled = get(view).settled.map((row) =>
-      gone.has(row.id) ? { ...row, landed: true } : row,
-    );
-    set({ live: next, settled });
+    set({ live: next });
   }
 
   async function load() {
