@@ -52,4 +52,11 @@ describe("printWatch", () => {
     expect(steps.every((step) => !step.final)).toBe(true);
     expect(steps.at(-1)?.status?.state).toBe("printing");
   });
+
+  test("standby before the print starts asks the job history every few polls", () => {
+    const steps = polls(...standby(STANDBY_POLLS * 2));
+    expect(steps.map((step) => step.askHistory === true)).toEqual(
+      Array.from({ length: STANDBY_POLLS * 2 }, (_, i) => (i + 1) % STANDBY_POLLS === 0),
+    );
+  });
 });

@@ -15,6 +15,7 @@ export interface Poll {
 export interface Step {
   status?: PrintStatus;
   final: boolean;
+  askHistory?: boolean;
 }
 
 export function printWatch(): (poll: Poll) => Step {
@@ -41,7 +42,11 @@ export function printWatch(): (poll: Poll) => Step {
           final: true,
         };
       case "standby":
-        if (!printingSeen) return { final: false };
+        if (!printingSeen) {
+          if (++standbyPolls < STANDBY_POLLS) return { final: false };
+          standbyPolls = 0;
+          return { final: false, askHistory: true };
+        }
         if (progress >= 0.999) return { status: { state: "done", progress: 1 }, final: true };
         standbyPolls++;
         if (standbyPolls < STANDBY_POLLS) return { final: false };

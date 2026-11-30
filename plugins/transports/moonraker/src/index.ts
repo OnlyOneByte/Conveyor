@@ -154,6 +154,13 @@ export const moonraker: TransportPlugin = {
         message: ps?.message,
         print: printProgressOf(objects),
       });
+      if (step.askHistory && typeof at !== "string") {
+        const ended = await historyEnd(at.base, at.headers, handle.ref, timeoutMs, signal);
+        if (ended.kind === "ended") {
+          yield ended.status;
+          return;
+        }
+      }
       if (step.status?.message === STANDBY_ENDED && typeof at !== "string") {
         const ended = await historyEnd(at.base, at.headers, handle.ref, timeoutMs, signal);
         if (ended.kind === "running" && ++runningChecks < STANDBY_POLLS) {
