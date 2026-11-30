@@ -8,7 +8,9 @@ const box = (left: number, top: number) => ({
 const GLOBALS = ["document", "getComputedStyle"];
 const saved = GLOBALS.map((key) => Reflect.get(globalThis, key));
 
-afterEach(() => GLOBALS.forEach((key, i) => Reflect.set(globalThis, key, saved[i])));
+afterEach(() => {
+  for (const [i, key] of GLOBALS.entries()) Reflect.set(globalThis, key, saved[i]);
+});
 
 function stage(hop: string, targets = 1) {
   const classes = new Set<string>();
