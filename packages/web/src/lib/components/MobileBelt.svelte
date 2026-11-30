@@ -48,7 +48,7 @@
 </script>
 
 <section class="m" aria-label="On the belt"><div role="presentation" on:keydown={keys}>
-  <div class="chip">
+  <div class="chip" data-belt-in>
     <div class="tx">
       <b>{offline ? OFFLINE : beltSummary(jobs)}</b>
       <span>{offline ? "Last known jobs" : `${waiting} ${BINS.waiting}`}{#if needs.length}{" · "}<span class="bad">{BINS.needs} {needs.length}</span>{/if}</span>

@@ -81,7 +81,7 @@
 <section class="belt" class:paused={hidden} aria-label={label}>
   <div class="queue">
     <span class="label">Queue</span>
-    <span class="slot q">{offline ? "Not known" : waiting ? "Waiting" : "Empty"}{#if waiting && !offline}<span class="n">{waiting}</span>{/if}</span>
+    <span class="slot q" data-belt-in>{offline ? "Not known" : waiting ? "Waiting" : "Empty"}{#if waiting && !offline}<span class="n">{waiting}</span>{/if}</span>
   </div>
   <div class="lane" class:stale={offline} role="group" aria-label="Belt, {moving.length} moving">
     {#each stages as stage (stage.state)}
