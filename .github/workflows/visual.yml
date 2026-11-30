@@ -42,7 +42,7 @@ jobs:
     name: visual
     if: github.event.action != 'closed'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 65
     permissions:
       contents: read
     env:
@@ -153,6 +153,12 @@ jobs:
             echo "Captures: base $BEFORE_OUTCOME, merge commit $AFTER_OUTCOME. Images are in the \`visual-pr-$PR\` artifact; same-repo PRs also get the sticky comment."
             grep '^> - ' "$OUT/comment.md" || true
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Warn when the base capture failed
+        if: always() && github.event_name == 'pull_request' && steps.before.outcome != 'success'
+        env:
+          BEFORE_OUTCOME: ${{ steps.before.outcome }}
+        run: echo "::warning title=Base capture ${BEFORE_OUTCOME}::The base capture ended ${BEFORE_OUTCOME}, so scenes it didn't capture have no base image and show as new. See the Capture base step."
 
       - name: Upload captures
         if: always()
