@@ -54,7 +54,21 @@ export function createJobsView(day: () => string | null, timing = TIMING, wordin
   const set = (patch: Partial<JobsView>) => view.update((now) => ({ ...now, ...patch }));
   const req = latest();
   const markDown = () => set({ down: true });
-  let words = wording();
+  const fetchWords = () =>
+    within(wording(), AbortSignal.timeout(timing.deadline)).catch(() => undefined);
+  let words = fetchWords();
+  let rewording: Promise<void> | null = null;
+
+  function reword() {
+    rewording ??= (async () => {
+      if (await words) return;
+      words = fetchWords();
+      if (await words) await refresh().catch(markDown);
+    })().finally(() => {
+      rewording = null;
+    });
+    return rewording;
+  }
 
   async function refresh(at = req.now(), signal?: AbortSignal) {
     const { filter, since, counts } = get(view);
@@ -110,9 +124,7 @@ export function createJobsView(day: () => string | null, timing = TIMING, wordin
       await Promise.race([landing ?? land(), wait]);
     }
     set({ live: next });
-    if (await words) return;
-    words = wording();
-    if (await words) await refresh().catch(markDown);
+    await reword();
   }
 
   async function load() {

@@ -91,4 +91,22 @@ export const scenes: Scene[] = [
       { waitFor: "a.row.s-failed .why" },
     ],
   },
+  {
+    name: "jobs-lazy-hang",
+    route: ROUTE,
+    ready: "header",
+    widths: [1440],
+    fullPage: false,
+    steps: [
+      { lazy: ROUTE },
+      { waitFor: LOADING },
+      { waitFor: "a.row", timeout: 14000 },
+      { absent: LOADING },
+      { click: ".pill >> text=Failed" },
+      { waitFor: "a.row.s-failed" },
+      { absent: "a.row .note" },
+      { release: ROUTE },
+      { waitFor: NOTE, timeout: 8000 },
+    ],
+  },
 ];
