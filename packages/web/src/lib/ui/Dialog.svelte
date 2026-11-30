@@ -20,6 +20,7 @@
   }
 
   function closed() {
+    if (dialog.open) return;
     open = false;
     restore();
   }

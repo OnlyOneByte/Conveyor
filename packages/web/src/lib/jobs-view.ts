@@ -49,12 +49,12 @@ const loadWords = (): Promise<RowWords | undefined> =>
     () => undefined,
   );
 
-export function createJobsView(day: () => string | null, timing = TIMING) {
+export function createJobsView(day: () => string | null, timing = TIMING, wording = loadWords) {
   const view = writable<JobsView>(start);
   const set = (patch: Partial<JobsView>) => view.update((now) => ({ ...now, ...patch }));
   const req = latest();
   const markDown = () => set({ down: true });
-  const words = loadWords();
+  let words = wording();
 
   async function refresh(at = req.now(), signal?: AbortSignal) {
     const { filter, since, counts } = get(view);
@@ -110,6 +110,9 @@ export function createJobsView(day: () => string | null, timing = TIMING) {
       await Promise.race([landing ?? land(), wait]);
     }
     set({ live: next });
+    if (await words) return;
+    words = wording();
+    if (await words) await refresh().catch(markDown);
   }
 
   async function load() {
