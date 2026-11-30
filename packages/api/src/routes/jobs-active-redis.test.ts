@@ -21,7 +21,7 @@ import {
   jobSnapshotKey,
   publishStatus,
 } from "@conveyor/shared";
-import { dbRecordJob, openDb } from "@conveyor/shared/db";
+import { closeDb, dbRecordJob, openDb } from "@conveyor/shared/db";
 import { Queue } from "bullmq";
 import Fastify from "fastify";
 import { Redis } from "ioredis";
@@ -199,7 +199,7 @@ describe.skipIf(!url)("GET /jobs/active on Redis", () => {
       await (await jobs.getJob(jobId))?.remove();
       await redis.srem(ACTIVE_JOBS_KEY, jobId);
       await redis.del(jobSnapshotKey(jobId));
-      openDb().close();
+      closeDb();
       if (previous === undefined) delete process.env.DB_PATH;
       else process.env.DB_PATH = previous;
       rmSync(dir, { recursive: true, force: true });

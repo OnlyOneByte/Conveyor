@@ -338,7 +338,7 @@ Server-only helpers, kept off the main entry so the web bundle never pulls in `n
 
 Conveyor's durable store, on `bun:sqlite` (synchronous, no native build, the same on aarch64 and x86_64).
 The API (config reads, job history) and the worker (print-target resolution, terminal job writes) open the
-same file on the shared `/data` volume. `openDb()` is a process-wide singleton, idempotent per path.
+same file on the shared `/data` volume. `openDb()` is a process-wide singleton, idempotent per path. `closeDb()` closes it if it's open and never opens one, so a test teardown can close what its setup opened even when `DB_PATH` is no longer set.
 Before it opens a file, `ownerOnlyDbFiles` (`db/owner-only.ts`) creates a missing database `0600` in a `0700`
 folder, and tightens an existing database, `-wal` or `-shm` that the process owns and others can read to
 `0600`. SQLite gives a new `-wal` and `-shm` the database file's mode.

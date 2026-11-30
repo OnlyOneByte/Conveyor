@@ -52,6 +52,10 @@ export function openDb(
   return db;
 }
 
+export function closeDb(): void {
+  if (singleton && isOpen(singleton)) singleton.close();
+}
+
 function countRows(db: Database, table: "printers" | "profiles"): number {
   return db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n ?? 0;
 }

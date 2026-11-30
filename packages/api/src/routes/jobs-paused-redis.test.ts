@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { jobCancelKey } from "@conveyor/shared";
-import { openDb } from "@conveyor/shared/db";
+import { closeDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
 import { Redis } from "ioredis";
 import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
@@ -58,7 +58,7 @@ describe.skipIf(!url)("submitting a job while Redis stops answering", () => {
       queue.redis.disconnect();
       queue.connection.disconnect();
       admin.disconnect();
-      openDb().close();
+      closeDb();
       if (previous === undefined) delete process.env.DB_PATH;
       else process.env.DB_PATH = previous;
       rmSync(dir, { recursive: true, force: true });

@@ -11,7 +11,7 @@ import {
   jobSnapshotKey,
   parseStatusEvent,
 } from "@conveyor/shared";
-import { dbGetJob, openDb } from "@conveyor/shared/db";
+import { closeDb, dbGetJob, openDb } from "@conveyor/shared/db";
 import { Job, type JobState as QueueState } from "bullmq";
 import Fastify from "fastify";
 import { afterClosing } from "../../test/helpers/close-app.ts";
@@ -93,7 +93,7 @@ afterAll(async () => {
   try {
     await afterClosing(app, async () => {
       mock.restore();
-      openDb().close();
+      closeDb();
       if (previousDbPath === undefined) delete process.env.DB_PATH;
       else process.env.DB_PATH = previousDbPath;
       rmSync(dir, { recursive: true, force: true });

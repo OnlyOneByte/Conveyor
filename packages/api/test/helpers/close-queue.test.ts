@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
+import { Redis } from "ioredis";
 import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
 import { closeQueue, settledQueueEnd } from "./close-queue.ts";
 
@@ -116,6 +117,27 @@ test("taking the queue down fails by name when BullMQ never finishes connecting"
     "BullMQ didn't finish connecting within 50 ms",
   );
   expect(stuck.disconnects).toBe(0);
+});
+
+test("taking the queue down counts a connection that stays reconnecting after disconnect as ended", async () => {
+  const retrying = new FakeConnection("reconnecting", () => Promise.resolve());
+  const queue = parts(retrying);
+  await settledQueueEnd(undefined, queue.parts, 50);
+  expect([retrying.disconnects, queue.redis.disconnects]).toEqual([1, 1]);
+});
+
+test("a real ioredis connection stuck retrying a Redis that isn't there is taken down at once", async () => {
+  const connection = new Redis("redis://127.0.0.1:1", { retryStrategy: () => 50 });
+  connection.on("error", () => {});
+  try {
+    for (let i = 0; i < 200 && connection.status !== "reconnecting"; i++) await Bun.sleep(5);
+    expect(connection.status).toBe("reconnecting");
+    const queue = parts(new FakeConnection("end", () => Promise.resolve()));
+    await settledQueueEnd(undefined, { ...queue.parts, connection }, 500);
+    expect(connection.status).toBe("reconnecting");
+  } finally {
+    connection.disconnect();
+  }
 });
 
 test("with no REDIS_URL, taking the queue down doesn't wait for BullMQ", async () => {
