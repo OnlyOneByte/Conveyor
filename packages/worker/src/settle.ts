@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   computeStageTimings,
+  joinNotes,
   type Note,
   type NoteText,
   note,
@@ -29,7 +30,7 @@ const HISTORY_ATTEMPTS = 3;
 const DEFAULT_HISTORY_RETRY_MS = 250;
 
 const noted = (run: Run, first?: Note): NoteText | undefined =>
-  notesText(first ? [first, ...run.notes] : run.notes);
+  joinNotes(first && noteText(first), run.priorNotes, notesText(run.notes));
 
 const removeTree = (path: string) => rm(path, { recursive: true, force: true });
 

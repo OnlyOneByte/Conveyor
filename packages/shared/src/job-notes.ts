@@ -42,3 +42,11 @@ export const noteText = ({ kind, detail }: Note): NoteText =>
 
 export const notesText = (notes: Note[]): NoteText | undefined =>
   notes.length ? stamp(notes.map(noteText).join("; ")) : undefined;
+
+export const storedNotes = (text: string | null | undefined): NoteText | undefined =>
+  text ? stamp(text) : undefined;
+
+export const joinNotes = (...texts: (NoteText | undefined)[]): NoteText | undefined => {
+  const kept = [...new Set(texts.flatMap((text) => (text ? text.split("; ") : [])))];
+  return kept.length ? stamp(kept.join("; ")) : undefined;
+};

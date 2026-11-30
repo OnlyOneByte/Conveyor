@@ -678,8 +678,9 @@ A job's live status is its `jobs` row plus an append-only log in `job_events`. E
 - `pruneEvents` deletes the events of jobs settled more than `EVENT_RETENTION_MS` (7 days) ago, at most
   `limit` (`PRUNE_BATCH`, 5,000) of them, oldest first, in one write transaction, and returns how many it
   deleted. The `jobs` row stays, because it is history.
-- `markSubmitted` also stores the model and G-code paths it is given, so `readResumeState` can hand them to a
-  resumed run. The SQLite worker loop runs it hourly (see [worker.md](worker.md#loopts)).
+- `markSubmitted` also stores the model and G-code paths and the notes it is given, so `readResumeState` can
+  hand them to a resumed run. The resumed run's history puts a failure reason first, then those notes, then its
+  own, keeping one copy of a note both attempts wrote (`joinNotes`). The SQLite worker loop runs it hourly (see [worker.md](worker.md#loopts)).
 - Progress coalescing (at most one progress write per second per job) lives in the worker's `queueDeps`,
   which owns the flush timer.
 

@@ -126,6 +126,7 @@ export interface Run {
   print?: PrintAttempt;
   stop?: Promise<Note | undefined>;
   notes: Note[];
+  priorNotes?: NoteText;
 }
 
 export function messageOf(err: unknown): string {
