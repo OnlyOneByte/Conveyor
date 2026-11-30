@@ -112,6 +112,12 @@ test("one page's change captures only the scenes that reach it", () => {
     "jobs-arrows-keys-off",
     "settings-from-search",
     "settings-from-nav",
+    "printer-back-wide",
+    "printer-back-phone",
+    "printer-gone",
+    "printer-both",
+    "printer-back-revisit",
+    "printer-back-reduced",
   ]);
   const receipt = named("packages/web/src/lib/components/JobReceipt.svelte");
   expect(receipt).toContain("receipt-printed");

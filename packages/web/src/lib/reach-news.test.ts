@@ -34,20 +34,29 @@ describe("news of a printer coming and going", () => {
     expect(news.back).toEqual(["a"]);
   });
 
-  test("a card's tone change speaks only when its printer comes back or drops off", () => {
+  test("a card's tone change speaks only when its printer comes back or drops off", async () => {
     const said: string[] = [];
     const say = (text: string) => said.push(text);
-    expect(toneNews("Elegoo", "offline", "ready", say)).toBe(true);
-    expect(toneNews("Voron", "busy", "offline", say)).toBe(false);
-    expect(toneNews("Voron", "offline", "busy", say)).toBe(true);
     expect(toneNews("Voron", "ready", "busy", say)).toBe(false);
     expect(toneNews("Prusa", "checking", "offline", say)).toBe(false);
     expect(toneNews("Prusa", "checking", "ready", say)).toBe(false);
-    expect(said).toEqual([
-      "Elegoo is back online.",
-      "Voron isn't answering.",
-      "Voron is back online.",
-    ]);
+    await Promise.resolve();
+    expect(said).toEqual([]);
+    expect(toneNews("Elegoo", "offline", "ready", say)).toBe(true);
+    await Promise.resolve();
+    expect(toneNews("Voron", "offline", "busy", say)).toBe(true);
+    await Promise.resolve();
+    expect(said).toEqual(["Elegoo is back online.", "Voron is back online."]);
+  });
+
+  test("cards that change in the same refresh share one announcement", async () => {
+    const said: string[] = [];
+    const say = (text: string) => said.push(text);
+    expect(toneNews("Elegoo", "offline", "ready", say)).toBe(true);
+    expect(toneNews("Garage", "ready", "offline", say)).toBe(false);
+    expect(said).toEqual([]);
+    await Promise.resolve();
+    expect(said).toEqual(["Elegoo is back online. Garage isn't answering."]);
   });
 
   test("keeps the last known reach while a printer is still being checked", () => {

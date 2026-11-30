@@ -27,6 +27,8 @@ export function reachNews(seen: ReadonlyMap<string, Reach>, now: Reading[]) {
   return { next, said: said.join(" "), back };
 }
 
+const queued: string[] = [];
+
 export function toneNews(
   name: string,
   was: string,
@@ -35,6 +37,7 @@ export function toneNews(
 ) {
   const [before, after] = [TONES[was], TONES[now]];
   if (!before || !after || before === after) return false;
-  void say(line(name, after));
+  if (!queued.length) queueMicrotask(() => void say(queued.splice(0).join(" ")));
+  queued.push(line(name, after));
   return after === "up";
 }

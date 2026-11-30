@@ -8,8 +8,8 @@
     fetchPrinterReachable,
   } from "#lib/api.js";
   import { printerStatus } from "#lib/make.js";
-  import { REACH_MS } from "#lib/printer-status.js";
   import { type Reach, reachNews } from "#lib/reach-news.js";
+  import { recheck } from "#lib/recheck.js";
   import Notice from "./Notice.svelte";
 
   export let printers: CatalogPrinter[];
@@ -48,12 +48,7 @@
       : new Set([...unreachable, id]);
   }
 
-  onMount(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") for (const id of unreachable) void probe(id);
-    }, REACH_MS);
-    return () => clearInterval(timer);
-  });
+  onMount(() => recheck(() => unreachable, probe));
 
   $: for (const { id } of printers) if (!asked.has(id)) void probe(id);
 

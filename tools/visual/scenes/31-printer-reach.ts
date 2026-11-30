@@ -73,6 +73,20 @@ export const scenes: Scene[] = [
     fullPage: false,
   },
   {
+    ...fleetPage("printer-both", [
+      ...quietOnLoad,
+      elegooBack,
+      garageGone,
+      ...checkAgain,
+      { waitFor: `${card("klipper-garage")} .pill.offline` },
+      {
+        waitFor: `${SAID} >> text="Elegoo Neptune is back online. Garage Klipper isn't answering."`,
+      },
+    ]),
+    widths: [1440],
+    fullPage: false,
+  },
+  {
     ...fleetPage("printer-back-revisit", [
       elegooBack,
       ...checkAgain,
