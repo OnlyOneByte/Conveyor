@@ -63,13 +63,25 @@ export const onChip: Step[] = [live, { waitFor: "#belt .m .mini i", timeout: 800
 
 const down = (route: string): Step => ({ fulfill: route, status: 503, json: { error: "down" } });
 
-const offline: Step[] = [
+const downs: Step[] = [
   down("**/api/jobs/active"),
   down("**/api/jobs-history?*"),
   down("**/api/jobs-history/counts?*"),
   down("**/api/jobs/needs-you"),
+];
+
+const beltDown: Step[] = [
   { waitFor: "#belt >> text=Can't reach Conveyor >> visible=true", timeout: 15000 },
   { wait: 400 },
+];
+
+const offline: Step[] = [...downs, ...beltDown];
+
+const jobsOffline: Step[] = [
+  ...downs,
+  { reload: true },
+  { waitFor: ".jobs >> text=The job list didn't load", timeout: 15000 },
+  ...beltDown,
 ];
 
 const region: Step = { waitFor: 'role=region[name="On the belt"s] >> visible=true', timeout: 8000 };
@@ -166,7 +178,7 @@ export const scenes: Scene[] = [
     reducedMotion: true,
     steps: [...moves, { still: "#belt", ms: 3000 }],
   },
-  { name: "belt-offline", route: "/jobs", ready: "h1", steps: offline },
+  { name: "belt-offline", route: "/jobs", ready: "h1", steps: jobsOffline },
   {
     name: "belt-offline-make",
     route: "/",

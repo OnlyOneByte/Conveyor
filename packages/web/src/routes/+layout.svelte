@@ -85,10 +85,7 @@
     refreshEnds();
     const timers = [setInterval(tick, POLL_MS), setInterval(refreshEnds, ENDS_MS)];
     document.addEventListener("visibilitychange", tick);
-    const unsent = onJobSent(() => {
-      tick.force();
-      refreshEnds();
-    });
+    const unsent = onJobSent(() => void tick.force().then(refreshEnds));
     return () => {
       for (const timer of timers) clearInterval(timer);
       document.removeEventListener("visibilitychange", tick);

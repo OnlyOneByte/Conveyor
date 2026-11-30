@@ -46,6 +46,10 @@ submit it themselves.
     polling itself.
   - **Pace:** `createTicker` polls every 2 s while the tab is visible, and every 10 s (`COVERED_MS`) while every job
     on the belt is moving and has an open socket. A queued job, or a closed socket, brings it back to 2 s.
+  - **A job you send:** Make's send forces a poll at once, and the end counts (Finished, Needs you) refresh only
+    after that poll has answered. A job the poll still sees is followed until it ends, and its end refreshes them
+    again. A job that already ended before the poll is in its history by then, since the worker records a job
+    before it says it ended. So a job too quick for the belt to see still counts (#796).
   - **Offline:** after `FAILS_TO_CLEAR` failed polls in a row the belt goes offline, keeping its last jobs, and says
     so once. When `GET /jobs-history/counts` or Needs you fails, the end counts keep their last values. When that
     failure is Conveyor being unreachable (a network error, or a `502`, `503` or `504`), the belt also shows its
