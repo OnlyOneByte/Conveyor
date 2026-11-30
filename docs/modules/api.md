@@ -31,8 +31,8 @@ Everything else needs a valid session, including a path no route matches and any
 that does not opt in. A 401 for an upload body (multipart, chunked, or over 1 MiB) carries
 `Connection: close`, and the api closes the socket once it is sent, so an unauthenticated client can't keep
 trickling one (`routes/close-after.ts`). A 401 for a small JSON body keeps the connection for reuse.
-`routes/auth-guard.test.ts` boots the real `index.ts` with auth on and checks that every mutating route
-answers `401` without a session. `routes/auth-guard-sqlite.test.ts` does the same in `CONVEYOR_QUEUE=sqlite`
+`routes/auth-guard.test.ts` boots the real `index.ts` in `CONVEYOR_QUEUE=redis` mode with auth on and checks that every mutating route
+answers `401` without a session. `routes/auth-guard-sqlite.test.ts` does the same in the default `sqlite`
 mode for every job route, the WebSocket upgrade and the history routes.
 
 The job routes depend on the queue. `index.ts` reads `CONVEYOR_QUEUE` through `queueMode` from

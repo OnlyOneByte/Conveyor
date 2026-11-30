@@ -250,8 +250,8 @@ there makes its profiles editable everywhere at once.
 
 ## queue-mode.ts
 
-`queueMode(env)` reads `CONVEYOR_QUEUE`: `redis` (the default, also for an empty value) or `sqlite`, and
-throws on anything else. `sqlite` also throws unless `CONVEYOR_QUEUE_UNSTABLE=1` is set. The worker and the
+`queueMode(env)` reads `CONVEYOR_QUEUE`: `sqlite` (the default, also for an empty value) or `redis`, and
+throws on anything else. The worker and the
 api both call it at startup and exit with code 1 on a throw, so they always agree on what a value means.
 
 ## status.ts

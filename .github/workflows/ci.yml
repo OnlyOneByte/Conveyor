@@ -380,6 +380,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      CONVEYOR_QUEUE: redis
+      COMPOSE_PROFILES: redis
       LOGIN_URL: https://localhost/api/auth/login
       WRONG: '{"password":"not-the-password"}'
     steps:
@@ -618,9 +620,6 @@ jobs:
     name: compose (sqlite queue)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      CONVEYOR_QUEUE: sqlite
-      CONVEYOR_QUEUE_UNSTABLE: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Throwaway login for this run
@@ -655,8 +654,8 @@ jobs:
         run: |
           printf '%s\n' 'services:' '  worker:' '    environment:' '      - CONVEYOR_ENGINE_STUB=1' \
             > docker-compose.override.yml
-      - name: docker compose up with no redis service
-        run: docker compose up -d --no-build --wait --wait-timeout 120 --scale redis=0
+      - name: docker compose up with the default settings
+        run: docker compose up -d --no-build --wait --wait-timeout 120
       - name: Redis never started, and the api and worker run the sqlite queue
         run: |
           docker compose ps --services --status running | sort | tr '\n' ' ' | tee running.txt

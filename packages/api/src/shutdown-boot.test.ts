@@ -27,7 +27,6 @@ describe("the booted api on SIGTERM", () => {
     api = await bootApi(dir, {
       CONVEYOR_AUTH: "disabled",
       CONVEYOR_QUEUE: "sqlite",
-      CONVEYOR_QUEUE_UNSTABLE: "1",
     });
   });
 

@@ -88,8 +88,7 @@ services:
     cap_add: [CHOWN, SETUID, SETGID, DAC_READ_SEARCH]
     environment:
       - REDIS_URL=redis://redis:6379
-      - CONVEYOR_QUEUE=${CONVEYOR_QUEUE:-redis}
-      - CONVEYOR_QUEUE_UNSTABLE=${CONVEYOR_QUEUE_UNSTABLE:-}
+      - CONVEYOR_QUEUE=${CONVEYOR_QUEUE:-sqlite}
       - PORT=3000
       - CONVEYOR_HOST=0.0.0.0
       - DATA_DIR=/data
@@ -135,8 +134,7 @@ services:
     stop_grace_period: 60s
     environment:
       - REDIS_URL=redis://redis:6379
-      - CONVEYOR_QUEUE=${CONVEYOR_QUEUE:-redis}
-      - CONVEYOR_QUEUE_UNSTABLE=${CONVEYOR_QUEUE_UNSTABLE:-}
+      - CONVEYOR_QUEUE=${CONVEYOR_QUEUE:-sqlite}
       - DB_PATH=/data/conveyor.db
       - CONVEYOR_SECRETS_KEY=${CONVEYOR_SECRETS_KEY:-}
       - WORKER_CONCURRENCY=${WORKER_CONCURRENCY:-}
@@ -161,6 +159,7 @@ services:
       redis: { condition: service_healthy, required: false }
 
   redis:
+    profiles: ["redis"]
     image: redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483
     restart: unless-stopped
     logging: *logging

@@ -1,9 +1,10 @@
 # Design: a job queue in SQLite
 
 Status: accepted, in progress. [ADR 0004](../adr/0004-sqlite-job-queue.md) records the decision. PRs 1 to 7 of
-the [breakdown](#breakdown-into-prs) have landed (#125 to #146) and run behind `CONVEYOR_QUEUE=sqlite` plus
-`CONVEYOR_QUEUE_UNSTABLE=1`. PRs 8 to 10 (the importer, removing Redis, one process) are not started, so Redis
-stays the default. [Implementation deviations](#implementation-deviations) lists where the code differs from
+the [breakdown](#breakdown-into-prs) have landed (#125 to #146), and since #19 the SQLite queue is the default:
+`CONVEYOR_QUEUE` defaults to `sqlite`, the unstable flag is gone, and Redis is opt-in. The importer (PR 8) is not
+built: the worker refuses to start while the other queue still holds jobs instead. Removing Redis (the rest of
+PR 9) and one process (PR 10) are not started. [Implementation deviations](#implementation-deviations) lists where the code differs from
 this page.
 
 Fixes [#5](https://github.com/OnlyOneByte/Conveyor/issues/5). Follows the queue sketch in the stack proposal
@@ -525,17 +526,17 @@ file, so they must run on the same host.
 
 ### Switching between the two stacks
 
-`CONVEYOR_QUEUE=redis|sqlite` (default `redis`) selects the stack while both exist. Compose passes one
-`${CONVEYOR_QUEUE:-redis}` value to both the api and the worker, so in a normal install they cannot
-disagree. The api and the worker each log the selected mode at startup.
+`CONVEYOR_QUEUE=sqlite|redis` (default `sqlite`) selects the stack while both exist. Compose passes one
+`${CONVEYOR_QUEUE:-sqlite}` value to both the api and the worker, so in a normal install they cannot
+disagree, and starts the `redis` service only with the `redis` profile. The api and the worker each log the
+selected mode at startup.
 
 - `sqlite` is only coherent once the worker PRs (5 and 6) **and** the api PR (7) have all merged. A
   `sqlite` worker with a `redis` api never sees a job, and the reverse never runs one.
 - Until PR 7 merges, `sqlite` is undocumented, and the worker refuses to start in that mode unless
   `CONVEYOR_QUEUE_UNSTABLE=1` is also set. Only tests and the developers of PRs 5 to 7 set it.
-- The guard outlived PR 7: both the api and the worker still refuse `sqlite` without
-  `CONVEYOR_QUEUE_UNSTABLE=1` (`packages/shared/src/queue-mode.ts`). PR 9 makes `sqlite` the default, deletes
-  the Redis path and removes both flags.
+- The guard outlived PR 7, until #19 made `sqlite` the default and removed it. Deleting the Redis path and
+  `CONVEYOR_QUEUE` itself is the rest of PR 9.
 
 ### Migrating from Redis
 
@@ -593,7 +594,7 @@ step of every scenario.
 | Events and tail | `seq` increases; a status write injected between snapshot and cursor (through a hook in the test) is delivered exactly once; the poll backs off after 5 s idle; retention removes only events of jobs terminal for over 7 days |
 | Api | `GET /jobs/:id`, `/jobs/active`, `/jobs-history`, the WebSocket and the hold release against a listener on `127.0.0.1:0` |
 | Importer | Refuses with a live BullMQ worker, a lock key, an `active` job, or a `transferring` or `printing` snapshot, and writes nothing; otherwise imports each row of its table; a second run changes nothing |
-| Switch | The worker refuses `CONVEYOR_QUEUE=sqlite` without `CONVEYOR_QUEUE_UNSTABLE=1` before PR 7; compose passes one value to both services |
+| Switch | `CONVEYOR_QUEUE` defaults to `sqlite`; compose passes one value to both services and starts `redis` only with its profile; the worker refuses to start while the other queue holds jobs, and in `sqlite` mode an install that ran Redis must reach it first |
 | End to end | Compose in stub mode (`CONVEYOR_ENGINE_STUB=1`) with no `redis` service runs a job to `done`; `docker compose config` lists no `redis` |
 
 Every new test is proven to bite: the PR reverts the line it covers and shows the test fail, as AGENTS.md §7
@@ -631,7 +632,8 @@ it is.
 | A resumable orphan is claimed whatever the engine count | An orphan is claimed only while an engine slot is free, because `claimJob` cannot ask for orphans alone |
 | Holds are set in three cases ([Printer holds](#printer-holds)) | Also when a terminal status write lands inside the upload window (`UPLOAD_SETTLE_REASON`), and when `submit()` throws `PrintMayHaveStartedError` |
 | The reaper runs on every worker's claim tick | It runs at start and then every `reapMs` (10 s) |
-| PR 7 removes the `CONVEYOR_QUEUE_UNSTABLE` guard | The guard stays until PR 9 ([Switching between the two stacks](#switching-between-the-two-stacks)) |
+| PR 7 removes the `CONVEYOR_QUEUE_UNSTABLE` guard | The guard stayed until #19 made `sqlite` the default ([Switching between the two stacks](#switching-between-the-two-stacks)) |
+| PR 8 imports queued Redis jobs | No importer: the worker refuses to start while the other queue still holds jobs, and says how to drain it ([self-hosting.md](../self-hosting.md#switching-the-job-queue)) |
 
 ## Risks
 

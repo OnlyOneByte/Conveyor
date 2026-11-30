@@ -1,6 +1,6 @@
 # Self-hosting Conveyor
 
-Conveyor runs as a Docker Compose stack: Caddy (TLS and routing), `web` (the PWA), `api` (REST and WebSocket), `worker` (generators, slicers, transports) and `redis` (queue and live status). Durable data lives in SQLite under `./data`; see [DATA-MODEL.md](DATA-MODEL.md).
+Conveyor runs as a Docker Compose stack: Caddy (TLS and routing), `web` (the PWA), `api` (REST and WebSocket), `worker` (generators, slicers, transports). The job queue lives in the same SQLite database as everything else; `redis` (queue and live status) runs only when you opt into the Redis queue ([Switching the job queue](#switching-the-job-queue)). Durable data lives in SQLite under `./data`; see [DATA-MODEL.md](DATA-MODEL.md).
 
 ## First run
 
@@ -174,8 +174,7 @@ The root certificate is valid for 10 years and stays the same as long as the `ca
 | `CONVEYOR_HOST` | `127.0.0.1` (the api image sets `0.0.0.0`) | Address the api listens on. Outside Docker it stays on loopback unless you set it. |
 | `CONVEYOR_SESSION_TTL_MS` | `43200000` (12 hours) | How long a login session lasts, in whole milliseconds, at least `1000`. Blank means the default. Any other value (`12h`, `1e6`, `0x10000`) stops the API at startup, naming the variable. Read only outside Compose: `docker-compose.yml` doesn't pass it to the api. |
 | `CONVEYOR_COOKIE_INSECURE` | unset | `1` drops the cookie's `Secure` flag, for local development over plain HTTP only. Read only outside Compose: `docker-compose.yml` doesn't pass it to the api. |
-| `CONVEYOR_QUEUE` | `redis` | Job queue: `redis`, or `sqlite` for the experimental SQLite queue ([design](design/sqlite-queue.md)). Compose passes one value to both the api and the worker. In `sqlite` mode nothing uses Redis, so `docker compose up -d --scale redis=0` runs the stack without it. |
-| `CONVEYOR_QUEUE_UNSTABLE` | unset | Must be `1` for `CONVEYOR_QUEUE=sqlite` to start, while that queue is experimental. |
+| `CONVEYOR_QUEUE` | `sqlite` | Job queue: `sqlite`, in the database, or `redis` for the BullMQ queue on Redis ([design](design/sqlite-queue.md)). Compose passes one value to both the api and the worker. Redis mode also needs `COMPOSE_PROFILES=redis`, so Compose starts the `redis` service ([Switching the job queue](#switching-the-job-queue)). |
 | `WORKER_CONCURRENCY` | `2` | Jobs one worker runs at once. Compose passes it to the worker. Unset or empty uses the default; any other value must be a positive whole number in decimal digits, or the worker stops at startup naming the variable. |
 | `CONVEYOR_WORKER_ID` | the host name (in Compose, the container's) | Name the worker reports in `/health`'s `workers` list. Set it to tell several workers apart. Compose passes it to the worker. |
 | `MAX_UPLOAD_BYTES` | `104857600` (100 MiB) | Largest file the API accepts in one upload; a bigger one gets `413`. Compose passes it to the api. Unset or empty uses the default; any other value must be a positive whole number, or the api stops at startup naming the variable. |
@@ -234,7 +233,7 @@ The worker removes what a finished job no longer needs, so `./data` and Redis do
 | A job's folder, `./data/<jobId>/` (model and g-code downloads) | The job is done, failed or canceled and its history row hasn't changed for `CONVEYOR_RETENTION_DAYS` (30 days by default). The job page then says "Files removed after 30 days." in place of the download buttons, and the download links answer `410`; its history stays |
 | An upload, `./data/uploads/<uploadId>.stl` | It is older than `CONVEYOR_RETENTION_DAYS` (30 days by default) and no queued or running job uses it. Retrying a failed upload job after that needs the file uploaded again |
 | An unfinished upload write, `./data/uploads/<uploadId>.stl.part` | Its last write is more than an hour old (`ABANDONED_PART_AGE_MS` in `packages/worker/src/retention.ts`). The api writes the whole body to this file and renames it to `<uploadId>.stl` within seconds, so only a crash mid-write leaves one. Its age is measured on the reaper clock below, but never more than 24 hours behind the system clock (`PART_CLOCK_MAX_LAG_MS`). So after a long outage an abandoned write goes within a day, and a write in flight survives a system clock that jumps ahead by up to 24 hours. The very first run, with no stored reaper clock yet, removes no `.part` files at all; the next run catches up. Otherwise a jump of more than 25 hours can cut that one write short; the upload then fails with a 500 and can be sent again. Job folders and finished uploads keep the uncapped reaper clock, so a wrong system clock still never deletes them early. It is not counted from the first run, but nothing is removed while `CONVEYOR_RETENTION_DAYS` is `0` |
-| Redis `job:<id>` and `job:<id>:seq` | 7 days after the job settles, whatever `CONVEYOR_RETENTION_DAYS` says; the job's history lives in SQLite |
+| Redis `job:<id>` and `job:<id>:seq` (Redis mode) | 7 days after the job settles, whatever `CONVEYOR_RETENTION_DAYS` says; the job's history lives in SQLite |
 | BullMQ's record of a finished job | After 7 days |
 
 **Busy printers are refused.** Just before uploading, the worker asks the printer once whether it is free. If it is printing, paused, in error, or doesn't answer, the job fails with a plain note and nothing is uploaded. The check runs once, so it is not a lock. With the SQLite queue that's enough, because Conveyor itself never sends two jobs to one printer at once. In Redis mode each worker first takes a lock on the printer in Redis (`printer:<id>:lock`), holds it through the check, the upload and the whole print, and releases it when the print settles; a second job for that printer waits for it. The lock lasts 60 seconds and the worker renews it every 20, so a worker that dies frees the printer within a minute.
@@ -262,7 +261,7 @@ Every check has a `state` and a `says` line in plain words, such as "The uploads
 | --- | --- | --- |
 | `status` | `ok`, `degraded`, `down` | `down` (HTTP `503`) when the database or Redis doesn't answer. `degraded` (HTTP `200`) when no worker has checked in, no running worker has OpenSCAD and a slicer, any worker has stopped checking in, or the uploads folder can't take a file |
 | `db` | `ok`, `down` | the api ran `SELECT 1` on the database |
-| `redis` | `ok`, `down` | Redis answered `PING` within 2 seconds; absent with `CONVEYOR_QUEUE=sqlite` |
+| `redis` | `ok`, `down` | Redis answered `PING` within 2 seconds; only with `CONVEYOR_QUEUE=redis` |
 | `uploads` | `ok`, `down` | the api wrote and removed a small `.health-<id>` file in the uploads folder just now. Each check first removes any such file over a minute old, which only an api that crashed mid-check leaves behind |
 | `workers` | one entry per worker: `id`, `state` (`ok`, `down`), `lastSeenSecondsAgo`, `engines` | each worker writes its own heartbeat to the database every 15 seconds, under `CONVEYOR_WORKER_ID` or else its host name (the container ID in Compose). Two workers run outside containers on the same machine share a host name, so give each its own `CONVEYOR_WORKER_ID`, or they overwrite one heartbeat. The api compares each heartbeat with its own clock, so the api and the workers must share one clock: run them on the same host, as Compose does, or keep their clocks in sync. A worker is `down` once its last heartbeat is over 45 seconds old, or dated more than 5 seconds in the future (a clock that was set back after it wrote); a running worker reads right again at its next heartbeat. A worker that stops cleanly, as on `docker compose up` after an upgrade, removes itself from the list; one that died drops off after a day without a heartbeat |
 | `engines` | `openscad`, `orca`, `prusa`: `ok`, `missing`, `stub` | whether that worker found each engine's binary (`OPENSCAD_BIN`, `ORCA_BIN`, `PRUSA_BIN`) at its last heartbeat. `stub` with `CONVEYOR_ENGINE_STUB=1` |
@@ -333,7 +332,7 @@ What holds state, and what a backup needs:
 | The secrets key | `./data/secrets.key`, or `CONVEYOR_SECRETS_KEY` in `.env` | Decrypts printer credentials in the database. Keep it apart from database backups ([Printer secrets](#printer-secrets-and-backups)). |
 | `.env` | the checkout | The password, the signing secret and every setting. |
 | Uploads and job files | `./data/uploads`, `./data/<job id>/` | Uploaded STLs and each job's model and G-code. A job can be run again without them. |
-| The queue | the `conveyor_redis_data` volume, or the database with `CONVEYOR_QUEUE=sqlite` | Jobs waiting or running right now. Finished jobs are in the database. |
+| The queue | the database, or the `conveyor_redis_data` volume with `CONVEYOR_QUEUE=redis` | Jobs waiting or running right now. Finished jobs are in the database. |
 | Caddy's state | the `conveyor_caddy_data` volume | Its local CA, certificates and Let's Encrypt account. Lose it and every device has to trust a new CA ([HTTPS on the LAN](#https-on-the-lan-trusting-caddys-local-ca)). |
 
 Never copy `conveyor.db` while the stack runs: the database is in WAL mode, so recent writes sit in `conveyor.db-wal` and a plain copy of the main file can be inconsistent.
@@ -369,7 +368,7 @@ docker compose up -d --wait
 
 Use the name of the backup you want. The old `-wal` and `-shm` files must go with the old database: SQLite would apply them to the restored one. The secrets key in use must be the one the backup was encrypted with, or the api and worker refuse to start with `[secrets] refusing to start`.
 
-With `CONVEYOR_QUEUE=sqlite` the queue is in the database, so a backup holds the jobs that were waiting when it was taken. They may have printed since. The `bun -e` step cancels every job in the restored database that hadn't reached a printer, so none prints again by itself; **Print again** on a job sends it once more. A job that had already reached its printer is left to the worker, which reads the printer's status or holds the printer, and never sends the file again. In Redis mode the database holds no queue, and the step cancels nothing.
+With the default SQLite queue the queue is in the database, so a backup holds the jobs that were waiting when it was taken. They may have printed since. The `bun -e` step cancels every job in the restored database that hadn't reached a printer, so none prints again by itself; **Print again** on a job sends it once more. A job that had already reached its printer is left to the worker, which reads the printer's status or holds the printer, and never sends the file again. In Redis mode the database holds no queue, and the step cancels nothing.
 
 ### Back up and restore everything
 
@@ -426,7 +425,7 @@ Compose also locks every container down:
 | `web` | all dropped | read-only | none |
 | `caddy` | all dropped, runs as `10002:10002` | read-only | the `caddy_data` and `caddy_config` volumes |
 | `caddy-init` | all dropped, then `CHOWN` and `DAC_READ_SEARCH`; runs once as `0:0` with no network, then exits | read-only | the `caddy_data` and `caddy_config` volumes |
-| `redis` | all dropped, runs as the image's `redis` user (`999:1000`) | read-only | the `redis_data` volume |
+| `redis` (Redis mode only) | all dropped, runs as the image's `redis` user (`999:1000`) | read-only | the `redis_data` volume |
 
 The four capabilities are the entrypoint's minimum: `CHOWN` and `DAC_READ_SEARCH` let the one-time `chown -R` change and walk a root-owned `./data` that already holds `0700` job directories, and `SETUID` and `SETGID` let `setpriv` switch to `10001`. The app itself has no effective capabilities, and `no-new-privileges` stops it gaining any. If you add a tool to the worker that writes outside `/data` and `/tmp`, it fails with `Read-only file system`: give it a `tmpfs` entry in `docker-compose.yml` rather than turning `read_only` off.
 
@@ -460,10 +459,17 @@ docker compose run --rm --no-deps --user 0 --cap-add CHOWN --cap-add DAC_READ_SE
 
 ## Switching the job queue
 
-`CONVEYOR_QUEUE` picks the queue jobs wait and run in: `redis` (the default) or the experimental `sqlite`. Neither queue can see the other's jobs, so switch with both queues empty:
+`CONVEYOR_QUEUE` picks the queue jobs wait and run in: `sqlite` (the default), in the database, or `redis`, BullMQ on the `redis` service. The default stack doesn't start Redis. To run Redis mode, put both lines in `.env`:
+
+```
+CONVEYOR_QUEUE=redis
+COMPOSE_PROFILES=redis
+```
+
+`COMPOSE_PROFILES=redis` makes every `docker compose` command include the `redis` service. Neither queue can see the other's jobs, so switch with both queues empty:
 
 1. Stop new jobs: don't submit any, and wait until **Jobs › On the belt** is empty. A job that's printing must finish or be canceled first.
-2. Stop the stack (`docker compose stop`), set `CONVEYOR_QUEUE` (and `CONVEYOR_QUEUE_UNSTABLE=1` for `sqlite`) in `.env`, and start it again (`docker compose up -d --wait`).
+2. Stop the stack (`docker compose stop`), add or remove those two lines in `.env`, and start it again (`docker compose up -d --wait`).
 
 Job history, printers and profiles live in the database in both modes, so they carry over.
 
@@ -473,7 +479,39 @@ The worker checks the other queue before it runs anything. If jobs are still wai
 refusing to start: 3 job(s) are still waiting or running in the redis queue, and CONVEYOR_QUEUE=sqlite would never run them. Set CONVEYOR_QUEUE=redis again and let them finish or cancel them, then switch
 ```
 
-Compose restarts the worker after each refusal, with a growing delay, so it shows as restarting and the message repeats in `docker compose logs worker`. The api keeps running in the new mode meanwhile and still accepts jobs, which wait in the new queue. Those block the way back: the old mode's worker counts them and refuses in turn. So don't submit jobs until the switch has finished. If some were submitted, cancel them before switching back. After a switch to `sqlite`, they're under **Jobs › On the belt**, and the api cancels a queued job with no worker running. After a switch to `redis`, a queued job doesn't show anywhere until a worker takes it, so cancel it by id with `POST /api/jobs/<id>/cancel`. With a login set, that call needs your session, so run it from the browser you're signed in with: on any Conveyor page, open the developer console and run `fetch("/api/jobs/<id>/cancel", { method: "POST" })`. The id is the `job=` value in Make's address after Print. Then set the old value back, let the old queue's jobs finish or cancel them, and switch again. In `sqlite` mode the worker asks Redis only when `REDIS_URL` is set and Redis answers within 3 seconds. Without a Redis to ask, as with `--scale redis=0`, it logs a warning and starts.
+In `sqlite` mode, an install that has run the Redis queue must reach Redis and find it empty before the worker starts. If Redis isn't running, the worker refuses instead of guessing:
+
+```
+refusing to start: this install ran the redis queue before, and Redis can't be reached (getaddrinfo ENOTFOUND redis), so the worker can't check it for jobs CONVEYOR_QUEUE=sqlite would never run. Start Redis once (docker compose --profile redis up -d) so the worker can check it, or set CONVEYOR_QUEUE=redis to keep the Redis queue
+```
+
+`docker compose --profile redis up -d --wait` starts Redis next to the rest. The worker's next try finds the queue empty, records that this install now runs the SQLite queue, and starts. From then on it doesn't ask Redis again, so `docker compose stop redis` is safe. A fresh install has never run Redis and starts without it.
+
+Compose restarts the worker after each refusal, with a growing delay, so it shows as restarting and the message repeats in `docker compose logs worker`. The api keeps running in the new mode meanwhile and still accepts jobs, which wait in the new queue. Those block the way back: the old mode's worker counts them and refuses in turn. So don't submit jobs until the switch has finished. If some were submitted, cancel them before switching back. After a switch to `sqlite`, they're under **Jobs › On the belt**, and the api cancels a queued job with no worker running. After a switch to `redis`, a queued job doesn't show anywhere until a worker takes it, so cancel it by id with `POST /api/jobs/<id>/cancel`. With a login set, that call needs your session, so run it from the browser you're signed in with: on any Conveyor page, open the developer console and run `fetch("/api/jobs/<id>/cancel", { method: "POST" })`. The id is the `job=` value in Make's address after Print. Then set the old value back, let the old queue's jobs finish or cancel them, and switch again.
+
+## Upgrading to the release with the SQLite queue as the default
+
+This release makes the SQLite queue the default and leaves Redis out of the default stack. Every install from an earlier release ran the Redis queue, unless its `.env` set `CONVEYOR_QUEUE=sqlite`. Upgrading can't lose a queued job: the worker refuses to start until it has checked Redis. Choose one path before you upgrade.
+
+**Keep the Redis queue.** Add both lines to `.env`, then upgrade as usual:
+
+```
+CONVEYOR_QUEUE=redis
+COMPOSE_PROFILES=redis
+```
+
+**Move to the SQLite queue.**
+
+1. On the old release, stop submitting jobs and wait until **Jobs › On the belt** is empty.
+2. Upgrade as usual (`git pull`, then `docker compose up -d --build --wait`). The worker refuses to start, because Redis is no longer started and it can't check it.
+3. Run `docker compose --profile redis up -d --wait` once. The worker finds Redis empty and starts on the SQLite queue. Then `docker compose stop redis`.
+4. If the worker says jobs are still waiting in Redis, add the two lines above, let them finish, remove the lines and repeat from step 2.
+
+The Redis volume, `conveyor_redis_data`, is no longer used. Keep it until you're sure you won't roll back.
+
+**Already on the SQLite queue** (`CONVEYOR_QUEUE=sqlite` in `.env`): remove `CONVEYOR_QUEUE_UNSTABLE`, which is no longer read. If the worker still asks for Redis, its database only has finished jobs older than a week: run step 3 once.
+
+**To roll back** to the previous release, add the two Redis lines to `.env` first, since the previous release's default is Redis. The previous release refuses `CONVEYOR_QUEUE=sqlite` without `CONVEYOR_QUEUE_UNSTABLE=1`.
 
 ## Upgrading to a release with the Host allowlist
 
@@ -502,7 +540,7 @@ v0.1.4 is the last tagged release. Upgrading from it to the current release cros
 
 ## Upgrading from BullMQ 5 (v0.1.4 and earlier)
 
-This applies only to the default Redis queue, and only if the job queue was paused. Conveyor never pauses it itself, so a pause comes from someone running `pause()` or a BullMQ admin tool by hand.
+This applies only to the Redis queue, and only if the job queue was paused. Conveyor never pauses it itself, so a pause comes from someone running `pause()` or a BullMQ admin tool by hand.
 
 Resume a paused queue before upgrading from v0.1.4 or earlier: the next release moves from BullMQ 5 to BullMQ 6 (#267). BullMQ 5 keeps the jobs of a paused queue in a separate list that BullMQ 6 no longer reads. So after the upgrade, every job that was waiting in that queue is invisible to the job lists until the queue is resumed, whether it was added before or during the pause. That means `/api/jobs/active` leaves those jobs out, and deleting a printer or profile doesn't count them as in use.
 

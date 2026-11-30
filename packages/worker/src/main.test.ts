@@ -20,7 +20,6 @@ function workerEnv(extra: Record<string, string>): Record<string, string | undef
   return {
     ...env,
     CONVEYOR_QUEUE: "sqlite",
-    CONVEYOR_QUEUE_UNSTABLE: "1",
     CONVEYOR_ENGINE_STUB: "1",
     CONVEYOR_PROFILES_ROOT: PROFILES,
     DB_PATH: join(dir, "conveyor.db"),

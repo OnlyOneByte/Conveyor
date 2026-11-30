@@ -19,6 +19,7 @@ const api = Bun.spawn([process.execPath, join(import.meta.dir, "..", "index.ts")
     DB_PATH: join(dir, "conveyor.db"),
     DATA_DIR: dir,
     REDIS_URL: "redis://127.0.0.1:1",
+    CONVEYOR_QUEUE: "redis",
   },
   stdout: "pipe",
   stderr: "ignore",
@@ -62,7 +63,7 @@ const send = (method: string, path: string) =>
   });
 
 describe("the global auth guard on a booted api", () => {
-  test("keeps the Redis job routes by default, so a submitted job lands no sqlite row", async () => {
+  test("serves the Redis job routes with CONVEYOR_QUEUE=redis, so a submitted job lands no sqlite row", async () => {
     const cookie = await login(base, "guard-test-password");
     await fetch(`${base}/jobs`, {
       method: "POST",

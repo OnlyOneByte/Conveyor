@@ -1,4 +1,4 @@
-const QUEUE_ENV_KEYS = ["CONVEYOR_QUEUE", "CONVEYOR_QUEUE_UNSTABLE"];
+const QUEUE_ENV_KEYS = ["CONVEYOR_QUEUE"];
 
 export function inheritedEnv(
   env: Record<string, string | undefined> = process.env,

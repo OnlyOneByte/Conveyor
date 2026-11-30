@@ -13,7 +13,7 @@ if (!url && process.env.CI)
   throw new Error("REDIS_URL must be set in CI for the Redis job history tests");
 
 const modes: { name: string; skip: boolean; env: Record<string, string> }[] = [
-  { name: "sqlite", skip: false, env: { CONVEYOR_QUEUE: "sqlite", CONVEYOR_QUEUE_UNSTABLE: "1" } },
+  { name: "sqlite", skip: false, env: { CONVEYOR_QUEUE: "sqlite" } },
   { name: "redis", skip: !url, env: { CONVEYOR_QUEUE: "redis", REDIS_URL: url ?? "" } },
 ];
 

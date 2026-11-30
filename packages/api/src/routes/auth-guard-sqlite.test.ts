@@ -11,7 +11,6 @@ const api = Bun.spawn([process.execPath, join(import.meta.dir, "..", "index.ts")
   env: {
     ...inherited,
     CONVEYOR_QUEUE: "sqlite",
-    CONVEYOR_QUEUE_UNSTABLE: "1",
     CONVEYOR_AUTH: "enabled",
     CONVEYOR_PASSWORD: "guard-test-password",
     CONVEYOR_AUTH_SECRET: "guard-test-secret-guard-test-secret!",

@@ -60,6 +60,8 @@ describe("starting the worker in sqlite mode", () => {
     const warned: string[] = [];
     expect(await strandedJobs("sqlite", h.db, {}, (m) => warned.push(m), never)).toBeNull();
     expect(warned).toEqual([]);
+    h.close();
+    h = queueHarness();
     expect(
       await strandedJobs(
         "sqlite",
