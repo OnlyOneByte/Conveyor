@@ -42,6 +42,7 @@ export async function pruneLocalFiles(
     address,
     { mainboardId, cmd: SDCP_CMD.FILE_LIST, data: { Url: "/local" } },
     true,
+    { signal },
   );
   const listed = FileListReply.safeParse(listing);
   if (!listed.success)
@@ -59,6 +60,7 @@ export async function pruneLocalFiles(
     address,
     { mainboardId, cmd: SDCP_CMD.DELETE_FILES, data: { FileList: doomed, FolderList: [] } },
     true,
+    { signal },
   );
   const reply = DeleteReply.safeParse(deleted);
   if (!reply.success)

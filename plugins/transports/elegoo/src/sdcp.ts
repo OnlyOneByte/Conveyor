@@ -56,7 +56,8 @@ export type SdcpPush =
   | { kind: "error"; errorCode: number | string };
 
 function progressOf(pi: { Progress?: number; CurrentLayer?: number; TotalLayer?: number }): number {
-  if (pi.Progress !== undefined) return pi.Progress > 1 ? pi.Progress / 100 : pi.Progress;
+  if (pi.Progress !== undefined)
+    return pi.Progress > 1 || Number.isInteger(pi.Progress) ? pi.Progress / 100 : pi.Progress;
   if (pi.TotalLayer) return (pi.CurrentLayer ?? 0) / pi.TotalLayer;
   return 0;
 }
