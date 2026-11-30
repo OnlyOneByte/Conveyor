@@ -6,6 +6,7 @@ import { jobName } from "./job-settings";
 import { OFFLINE, onRail, shortName, type TrackJob } from "./track";
 
 export const POLL_MS = 2000;
+export const FETCH_MS = 8000;
 export const MAX_SOCKETS = 10;
 export const FAILS_TO_CLEAR = 2;
 export const COVERED_MS = 10_000;
@@ -27,8 +28,8 @@ export interface Status {
 }
 
 export interface Feed {
-  active(): Promise<Status[]>;
-  final(id: string): Promise<Status | null>;
+  active(signal: AbortSignal): Promise<Status[]>;
+  final(id: string, signal: AbortSignal): Promise<Status | null>;
   socket(id: string): Socket;
   catalog(): Promise<Catalog>;
   clock(): string;
@@ -73,6 +74,7 @@ export function createBelt(
   feed: Feed,
   show: (jobs: TrackJob[], ended: TrackJob[], offline: boolean) => void,
   tell: (news: News[]) => void,
+  deadline = () => AbortSignal.timeout(FETCH_MS),
 ) {
   let known = new Map<string, TrackJob>();
   const sockets = new Map<string, Socket>();
@@ -115,7 +117,8 @@ export function createBelt(
 
   async function poll() {
     const mine = ++asked;
-    const live = await feed.active().catch(() => null);
+    const signal = deadline();
+    const live = await feed.active(signal).catch(() => null);
     if (mine < applied) return;
     if (!live) {
       if (++failures < FAILS_TO_CLEAR || offline) return;
@@ -134,7 +137,7 @@ export function createBelt(
     const lost: News[] = [];
     const ends = await Promise.all(
       gone.map(async (job) => {
-        const event = await feed.final(job.id).catch(() => {
+        const event = await feed.final(job.id, signal).catch(() => {
           lost.push({
             level: "polite",
             text: `${shortName(job.name)} left the belt; its job page has how it ended`,

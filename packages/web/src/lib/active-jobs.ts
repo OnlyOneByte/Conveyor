@@ -9,9 +9,10 @@ interface ActiveJobs {
 export const activeJobs = writable<ActiveJobs | null>(null);
 
 export const shareActive =
-  (fetchJobs: () => Promise<JobView[]>) => async (): Promise<JobView[]> => {
+  (fetchJobs: (signal?: AbortSignal) => Promise<JobView[]>) =>
+  async (signal?: AbortSignal): Promise<JobView[]> => {
     try {
-      const jobs = await fetchJobs();
+      const jobs = await fetchJobs(signal);
       activeJobs.set({ jobs, ok: true });
       return jobs;
     } catch (err) {

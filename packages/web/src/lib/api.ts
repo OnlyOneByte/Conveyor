@@ -61,15 +61,18 @@ export function openJobSocket(jobId: string): WebSocket {
   return new WebSocket(`${proto}://${location.host}${API}/jobs/${jobId}/ws`);
 }
 
-export async function fetchJobSnapshot(jobId: string): Promise<JobStatusEvent | null> {
-  const r = await fetch(`${API}/jobs/${jobId}`);
+export async function fetchJobSnapshot(
+  jobId: string,
+  signal?: AbortSignal,
+): Promise<JobStatusEvent | null> {
+  const r = await fetch(`${API}/jobs/${jobId}`, { signal });
   if (r.status === 404) return null;
   if (!r.ok) throw statusError(r, `GET /jobs/${jobId}`);
   return r.json();
 }
 
-export async function fetchActiveJobs(fetchFn: typeof fetch = fetch): Promise<JobView[]> {
-  const r = await fetchFn(`${API}/jobs/active`);
+export async function fetchActiveJobs(signal?: AbortSignal): Promise<JobView[]> {
+  const r = await fetch(`${API}/jobs/active`, { signal });
   if (!r.ok) throw statusError(r, "GET /jobs/active");
   return r.json();
 }
