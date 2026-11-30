@@ -503,7 +503,7 @@ COMPOSE_PROFILES=redis
 **Move to the SQLite queue.**
 
 1. On the old release, stop submitting jobs and wait until **Jobs › On the belt** is empty.
-2. Upgrade as usual (`git pull`, then `docker compose up -d --build --wait`). The worker refuses to start, because Redis is no longer started and it can't check it.
+2. Upgrade with `git pull`, then `docker compose up -d --build`, without `--wait`. The worker is expected to refuse to start here, because Redis is no longer started and it can't check it, so `--wait` would report the restarting worker as a failure.
 3. Run `docker compose --profile redis up -d --wait` once. The worker finds Redis empty and starts on the SQLite queue. Then `docker compose stop redis`.
 4. If the worker says jobs are still waiting in Redis, add the two lines above, let them finish, remove the lines and repeat from step 2.
 
@@ -511,7 +511,7 @@ The Redis volume, `conveyor_redis_data`, is no longer used. Keep it until you're
 
 **Already on the SQLite queue** (`CONVEYOR_QUEUE=sqlite` in `.env`): remove `CONVEYOR_QUEUE_UNSTABLE`, which is no longer read. If the worker still asks for Redis, its database has no job events from the last week: run step 3 once.
 
-**To roll back** to the previous release, add the two Redis lines to `.env` first, since the previous release's default is Redis. The previous release refuses `CONVEYOR_QUEUE=sqlite` without `CONVEYOR_QUEUE_UNSTABLE=1`.
+**To roll back** to the previous release, add the two Redis lines to `.env` first, since the previous release's default is Redis. The previous release refuses `CONVEYOR_QUEUE=sqlite` without `CONVEYOR_QUEUE_UNSTABLE=1`. To upgrade again after a rollback, empty the belt first and follow the same steps: with Redis running, the worker counts its jobs and refuses while any are waiting.
 
 ## Upgrading to a release with the Host allowlist
 
