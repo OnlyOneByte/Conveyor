@@ -12,7 +12,11 @@ describe("the api on the Redis queue with Redis down", () => {
   let api: BootedApi;
 
   beforeAll(async () => {
-    api = await bootApi(dir, { CONVEYOR_AUTH: "disabled", REDIS_URL: "redis://127.0.0.1:1" });
+    api = await bootApi(dir, {
+      CONVEYOR_QUEUE: "redis",
+      CONVEYOR_AUTH: "disabled",
+      REDIS_URL: "redis://127.0.0.1:1",
+    });
   });
 
   afterAll(async () => {

@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inheritedEnv } from "../../shared/test/helpers/env.ts";
 import { dropsItsRedisKeys } from "../../shared/test/helpers/index.ts";
 
 const url = process.env.REDIS_URL;
@@ -16,7 +17,7 @@ describe.skipIf(!url)("the worker entry point on the Redis queue, on SIGTERM (re
     const proc = Bun.spawn([process.execPath, join(import.meta.dir, "main.ts")], {
       cwd: dir,
       env: {
-        ...process.env,
+        ...inheritedEnv(),
         CONVEYOR_QUEUE: "redis",
         REDIS_URL: url,
         DB_PATH: join(dir, "conveyor.db"),

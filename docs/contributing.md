@@ -242,8 +242,9 @@ instead, and also made every pair of PRs that shrank neighbouring entries confli
    `area/*` label.
 5. **UI changes** attach before and after screenshots (and a GIF for motion) under `## Visuals`, with the
    head sha on the `Provenance:` line.
-6. **CI** runs `lint`, `format`, `audit`, `typecheck`, `bundle`, `test`, `no-comments`, `file-size`, the three Docker builds, `orca slice` and `compose`, which
-   brings the whole stack up and checks it through Caddy. A new push cancels the older run for the same PR,
+6. **CI** runs `lint`, `format`, `audit`, `typecheck`, `bundle`, `test`, `no-comments`, `file-size`, the three Docker builds, `orca slice`, `compose`, which
+   brings the whole stack up and checks it through Caddy, and `compose (sqlite queue)`, which brings it up with
+   `CONVEYOR_QUEUE=sqlite` and no Redis and runs a job to done. A new push cancels the older run for the same PR,
    and a new push to `main` cancels any older `main` push run, queued or running, so runner slots go to the
    newest commit. Scheduled runs, manual runs and re-runs of a `main` push run each get a group of their own:
    they never cancel the head's push run, and pushes never cancel them.
