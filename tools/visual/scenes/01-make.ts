@@ -119,6 +119,7 @@ export const scenes: Scene[] = [
       { waitFor: ".dock a[href^='/jobs/']:not([href='/jobs/']) >> text=See the job" },
       { click: "text=See the job" },
       { waitFor: "text=Print again", timeout: 15000 },
+      { counted: true },
       { wait: 800 },
     ],
   },

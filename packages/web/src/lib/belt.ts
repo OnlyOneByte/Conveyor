@@ -186,12 +186,17 @@ export function createTicker(
   let polling = false;
   let again = false;
   let last = Number.NEGATIVE_INFINITY;
+  const waiting: (() => void)[] = [];
+  const flush = () => {
+    for (const resolve of waiting.splice(0)) resolve();
+  };
   const run = () => {
     polling = true;
     last = now();
     void belt.poll().finally(() => {
       polling = false;
       if (again && ready()) run();
+      else flush();
       again = false;
     });
   };
@@ -199,10 +204,13 @@ export function createTicker(
     if (polling || !ready() || (belt.covered() && now() - last < COVERED_MS)) return;
     run();
   };
-  const force = () => {
-    if (polling) again = true;
-    else if (ready()) run();
-  };
+  const force = () =>
+    new Promise<void>((resolve) => {
+      waiting.push(resolve);
+      if (polling) again = true;
+      else if (ready()) run();
+      else flush();
+    });
   return Object.assign(tick, { force });
 }
 
