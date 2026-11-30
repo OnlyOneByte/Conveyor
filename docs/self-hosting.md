@@ -473,7 +473,7 @@ The worker checks the other queue before it runs anything. If jobs are still wai
 refusing to start: 3 job(s) are still waiting or running in the redis queue, and CONVEYOR_QUEUE=sqlite would never run them. Set CONVEYOR_QUEUE=redis again and let them finish or cancel them, then switch
 ```
 
-`docker compose logs worker` shows it. Set the old value back, let those jobs finish or cancel them on the Jobs page, then switch again. In `sqlite` mode the worker asks Redis only when `REDIS_URL` is set and Redis answers within 3 seconds. Without a Redis to ask, as with `--scale redis=0`, it logs a warning and starts.
+Compose restarts the worker after each refusal, with a growing delay, so it shows as restarting and the message repeats in `docker compose logs worker`. The api keeps running in the new mode meanwhile and still accepts jobs, which wait in the new queue. Those block the way back: the old mode's worker counts them and refuses in turn. So don't submit jobs until the switch has finished. If some were submitted, cancel them before switching back. After a switch to `sqlite`, they're under **Jobs › On the belt**, and the api cancels a queued job with no worker running. After a switch to `redis`, a queued job doesn't show anywhere until a worker takes it, so cancel it by id with `POST /api/jobs/<id>/cancel`. The id is the `job=` value in Make's address after Print. Then set the old value back, let the old queue's jobs finish or cancel them, and switch again. In `sqlite` mode the worker asks Redis only when `REDIS_URL` is set and Redis answers within 3 seconds. Without a Redis to ask, as with `--scale redis=0`, it logs a warning and starts.
 
 ## Upgrading to a release with the Host allowlist
 

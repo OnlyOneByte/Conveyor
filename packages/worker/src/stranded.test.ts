@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { JOB_QUEUE } from "@conveyor/shared";
-import { Queue } from "bullmq";
+import { type JobState, Queue, Worker } from "bullmq";
 import {
   dropsItsRedisKeys,
   type QueueHarness,
@@ -97,16 +97,65 @@ describe("countRedisJobs", () => {
     expect(outcome).toBe("refused");
   });
 
-  test.skipIf(!url)("counts the jobs still waiting in the BullMQ queue (real Redis)", async () => {
-    const queue = new Queue(JOB_QUEUE, { connection: { url } });
-    const ids = [randomUUID(), randomUUID()];
+  test("gives up at its time limit on a server that accepts and never answers", async () => {
+    const silent = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
     try {
-      const before = await countRedisJobs(String(url), 3000);
-      for (const jobId of ids) await queue.add("job", {}, { jobId });
-      expect(await countRedisJobs(String(url), 3000)).toBe(before + 2);
+      const outcome = await Promise.race([
+        countRedisJobs(`redis://127.0.0.1:${silent.port}`, 300).then(
+          (n) => `counted ${n}`,
+          () => "refused",
+        ),
+        Bun.sleep(2000).then(() => "still waiting"),
+      ]);
+      expect(outcome).toBe("refused");
     } finally {
-      for (const jobId of ids) await queue.remove(jobId);
-      await queue.close();
+      silent.stop(true);
     }
   });
+
+  test.skipIf(!url)(
+    "counts waiting, delayed and active jobs but not completed ones (real Redis)",
+    async () => {
+      const queue = new Queue(JOB_QUEUE, { connection: { url } });
+      let release = () => {};
+      const held = new Promise<void>((done) => {
+        release = done;
+      });
+      const worker = new Worker(
+        JOB_QUEUE,
+        async (job) => {
+          if (job.name === "hold") await held;
+        },
+        { connection: { url, maxRetriesPerRequest: null }, autorun: false },
+      );
+      const ids = {
+        done: randomUUID(),
+        hold: randomUUID(),
+        wait: randomUUID(),
+        later: randomUUID(),
+      };
+      try {
+        const before = await countRedisJobs(String(url), 3000);
+        await queue.add("done", {}, { jobId: ids.done });
+        void worker.run();
+        const settled = async (id: string, state: JobState) => {
+          for (let i = 0; i < 200 && (await queue.getJobState(id)) !== state; i++)
+            await Bun.sleep(10);
+          expect(await queue.getJobState(id)).toBe(state);
+        };
+        await settled(ids.done, "completed");
+        await queue.add("hold", {}, { jobId: ids.hold });
+        await settled(ids.hold, "active");
+        await queue.add("wait", {}, { jobId: ids.wait });
+        await queue.add("later", {}, { jobId: ids.later, delay: 60_000 });
+        expect(await queue.getJobState(ids.wait)).toBe("waiting");
+        expect(await countRedisJobs(String(url), 3000)).toBe(before + 3);
+      } finally {
+        release();
+        await worker.close();
+        for (const id of Object.values(ids)) await queue.remove(id).catch(() => 0);
+        await queue.close();
+      }
+    },
+  );
 });
