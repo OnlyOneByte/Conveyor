@@ -8,12 +8,19 @@ export const firstShown = <T extends { getClientRects(): ArrayLike<unknown> }>(
   items: Iterable<T>,
 ) => [...items].find((item) => item.getClientRects().length > 0) ?? null;
 
-const centre = (rect: DOMRect) => [rect.left + rect.width / 2, rect.top + rect.height / 2];
+interface Rect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
-export function handOff(from: HTMLElement, label: string) {
+const centre = (rect: Rect) => [rect.left + rect.width / 2, rect.top + rect.height / 2];
+
+export function handOff(from: { getBoundingClientRect(): Rect }, label: string) {
   const to = firstShown(document.querySelectorAll<HTMLElement>("[data-belt-in]"));
   if (!to) return;
-  const style = getComputedStyle(from);
+  const style = getComputedStyle(document.documentElement);
   const time = toMs(style.getPropertyValue("--t-hop"));
   if (time <= 0) return;
   const [x0, y0] = centre(from.getBoundingClientRect());
@@ -32,16 +39,17 @@ export function handOff(from: HTMLElement, label: string) {
     ],
     { duration: time, easing: style.getPropertyValue("--ease-move").trim() || "ease" },
   );
-  const land = () => {
-    token.remove();
-    const done = (event: AnimationEvent) => {
-      if (event.target !== to) return;
-      to.classList.remove("arrived");
-      to.removeEventListener("animationend", done);
-    };
-    to.addEventListener("animationend", done);
-    to.classList.add("arrived");
+  const done = (event: Event) => {
+    if (event.target !== to) return;
+    to.classList.remove("arrived");
+    to.removeEventListener("animationend", done);
   };
-  move.onfinish = land;
-  move.oncancel = () => token.remove();
+  return move.finished.then(
+    () => {
+      token.remove();
+      to.addEventListener("animationend", done);
+      to.classList.add("arrived");
+    },
+    () => token.remove(),
+  );
 }

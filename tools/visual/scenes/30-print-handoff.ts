@@ -43,9 +43,31 @@ const handoff = (name: string, width: 390 | 1440): Scene => ({
   ],
 });
 
+const again = job("scene-print-handoff-again");
+
 export const scenes: Scene[] = [
   handoff("print-handoff-wide", 1440),
   handoff("print-handoff-phone", 390),
+  {
+    name: "print-handoff-twice",
+    route: "/",
+    ready: "text=How big?",
+    widths: [1440],
+    fullPage: false,
+    steps: [
+      ...send("print-handoff-twice"),
+      { waitFor: "[data-belt-in].arrived" },
+      { absent: ".handoff" },
+      { fulfill: "**/api/jobs", method: "POST", status: 202, json: { jobId: again.jobId } },
+      { fulfill: `**/api/jobs/${again.jobId}`, status: 200, json: again },
+      { waitFor: "button.print.sent >> text=Sent ✓" },
+      { click: "button.print" },
+      { waitFor: `.dock p.last a[href='/jobs/${again.jobId}']` },
+      { waitFor: ".handoff[aria-hidden=true]" },
+      { wait: 1200 },
+      { absent: ".handoff" },
+    ],
+  },
   {
     name: "print-handoff-reduced",
     route: "/",

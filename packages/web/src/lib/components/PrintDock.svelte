@@ -19,11 +19,11 @@
   let say: HTMLElement | null = null;
   let print: HTMLButtonElement | null = null;
 
-  let flown = false;
+  let flown = "";
   $: if (!error || retried) refocus();
-  $: if (sent !== flown) {
-    flown = sent;
-    if (sent && print) handOff(print, summary);
+  $: if (last && last.id !== flown) {
+    flown = last.id;
+    if (print) void handOff(print, summary);
   }
 
   function refocus() {
