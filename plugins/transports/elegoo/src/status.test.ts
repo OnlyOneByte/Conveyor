@@ -185,6 +185,31 @@ describe("elegoo status stream", () => {
     expect((await drainStatus(fromIdle)).map((s) => s.state)).toEqual(["transferring", "canceled"]);
   });
 
+  const printingOf = (Filename: string, Progress: number) =>
+    JSON.stringify({
+      Topic: "sdcp/status/mb",
+      Data: { Status: { CurrentStatus: [1], PrintInfo: { Status: 13, Progress, Filename } } },
+    });
+
+  test("another file's print and ending are never this job's, even after it was seen printing", async () => {
+    usePushes([
+      statusFrame(13, 20),
+      printingOf("/local/other.gcode", 70),
+      idleAfter(9, "/local/other.gcode"),
+      idleAfter(8, "a.gcode"),
+    ]);
+    const seen = await drainStatus();
+    expect(seen.map((s) => s.state)).toEqual(["transferring", "printing", "canceled"]);
+    expect(seen[1]).toMatchObject({ progress: 0.2 });
+  });
+
+  test("a new TaskId on another file doesn't end the job", async () => {
+    const started = { ...handle, priorTask: "task-before" };
+    usePushes([idleAfter(9, "other.gcode", "task-other"), idleAfter(8, "a.gcode", "task-ours")]);
+    const seen = await drainStatus(started);
+    expect(seen.map((s) => s.state)).toEqual(["transferring", "canceled"]);
+  });
+
   test("without a TaskId before the start, a TaskId alone doesn't end the job", async () => {
     usePushes([idleAfter(9, undefined, "task-any"), statusFrame(13, 0.5), statusFrame(9, 1)]);
     const seen = await drainStatus();

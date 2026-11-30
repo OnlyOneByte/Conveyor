@@ -13,7 +13,7 @@ import {
 } from "@conveyor/shared";
 import { addressParts, formatHostPort, parseHostPort } from "@conveyor/shared/address";
 import { multipartFileUpload, refuseRedirect, uploadSignal } from "@conveyor/shared/node";
-import { historyEnd } from "./history.ts";
+import { historyEnd, otherFileEnd } from "./history.ts";
 import { poll, positiveSetting, reach, unresolved } from "./poll.ts";
 import { pruneGcodes } from "./prune.ts";
 import { printProgressOf, readQuery } from "./query.ts";
@@ -26,7 +26,6 @@ const CANCEL_TIMEOUT_MS = 15000;
 const STATUS_TIMEOUT_MS = 30000;
 const START_TIMEOUT_MS = 30000;
 const STATUS_FAILURES = 5;
-
 export const moonraker: TransportPlugin = {
   id: "moonraker",
   name: "Klipper / Moonraker",
@@ -144,6 +143,10 @@ export const moonraker: TransportPlugin = {
       failures = 0;
 
       const ps = objects.print_stats;
+      if (ps?.filename && ps.filename !== handle.ref && typeof at !== "string") {
+        yield await otherFileEnd(at, handle.ref, ps.filename, timeoutMs, signal);
+        return;
+      }
       const state = ps?.state ?? "unknown";
       const progress = clamp01(
         objects.display_status?.progress ?? objects.virtual_sdcard?.progress ?? 0,

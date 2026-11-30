@@ -23,10 +23,12 @@ interface Printer {
   filename?: string;
   errData?: string[];
   silentDelete?: boolean;
+  onList?: () => void;
+  onDelete?: () => void;
 }
 
 function printerSays(
-  { status, print, filename, errData, silentDelete }: Printer,
+  { status, print, filename, errData, silentDelete, onList, onDelete }: Printer,
   listed: { name: string; type: number }[] = LISTED,
 ) {
   const deletes: unknown[] = [];
@@ -60,9 +62,10 @@ function printerSays(
             }),
           }),
         );
-      if (Cmd === SDCP_CMD.FILE_LIST) return reply({ FileList: listed });
+      if (Cmd === SDCP_CMD.FILE_LIST) return onList ? onList() : reply({ FileList: listed });
       if (Cmd === SDCP_CMD.DELETE_FILES) {
         deletes.push(Data);
+        if (onDelete) return onDelete();
         if (silentDelete)
           return queueMicrotask(() =>
             this.onmessage?.({
@@ -153,4 +156,35 @@ test("a delete the printer answers with no data counts as unknown, not done", as
   await expect(prune(["conveyor-b2.gcode", "conveyor-c3.gcode"])).rejects.toThrow(
     "elegoo gave no usable reply to deleting /local/conveyor-a1.gcode, so it is unknown which went",
   );
+});
+
+test("an abort while the file list is awaited ends the prune at once and deletes nothing", async () => {
+  const aborter = new AbortController();
+  const deletes = printerSays({
+    status: [0],
+    print: 0,
+    onList: () => queueMicrotask(() => aborter.abort()),
+  });
+  const outcome = await Promise.race([
+    elegoo.pruneFiles?.(target, new Set(), aborter.signal).then(
+      () => "pruned",
+      (err: Error) => err.message,
+    ),
+    Bun.sleep(2000).then(() => "still waiting"),
+  ]);
+  expect(outcome).toContain(`elegoo cmd ${SDCP_CMD.FILE_LIST} abandoned before its ack`);
+  expect(deletes).toEqual([]);
+});
+
+test("an abort while the delete is awaited ends the prune at once", async () => {
+  const aborter = new AbortController();
+  printerSays({ status: [0], print: 0, onDelete: () => queueMicrotask(() => aborter.abort()) });
+  const outcome = await Promise.race([
+    elegoo.pruneFiles?.(target, new Set(), aborter.signal).then(
+      () => "pruned",
+      (err: Error) => err.message,
+    ),
+    Bun.sleep(2000).then(() => "still waiting"),
+  ]);
+  expect(outcome).toContain(`elegoo cmd ${SDCP_CMD.DELETE_FILES} abandoned before its ack`);
 });

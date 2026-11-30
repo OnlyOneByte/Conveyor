@@ -27,7 +27,11 @@ export interface Watched {
 
 const baseName = (path: string) => path.split("/").pop() ?? path;
 
+const isOtherFile = (frame: SdcpStatusFrame, filename: string | undefined) =>
+  filename !== undefined && !!frame.filename && baseName(frame.filename) !== filename;
+
 function isThisPrint(frame: SdcpStatusFrame, { filename, priorTask, printing }: Watched) {
+  if (isOtherFile(frame, filename)) return false;
   if (printing !== undefined) return true;
   if (
     filename !== undefined &&
@@ -46,6 +50,7 @@ function printStatusOf(frame: SdcpStatusFrame, watched: Watched): PrintStatus | 
       ? { state: "done", progress: 1 }
       : { state: "canceled", message: "stopped on printer" };
   }
+  if (isOtherFile(frame, watched.filename)) return undefined;
   if (frame.currentStatus.includes(1) || sub === SDCP_PRINTING) {
     return { state: "printing", progress: frame.progress, print: printProgressOf(frame) };
   }

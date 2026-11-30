@@ -173,6 +173,11 @@ dropped. Two guards apply to every upload:
     same job history. An entry that records an end settles the job as above; anything else (no entry yet,
     `in_progress`, a failed request) keeps waiting for the print to start.
   A reply with no `print_stats.state` counts as an unknown state, not `standby`, so it doesn't add to the 3.
+- **Another file on the printer:** a poll whose `print_stats.filename` is set and isn't the job's file
+  (`handle.ref`) means this print is over, as when a resumed job finds someone else's print running. The
+  plugin asks the same job history: an end it records settles the job, and anything else ends it `failed`
+  ("the printer moved on to another file before this print ended; check the printer: <file> (job history:
+  <why>)"). That print's progress and ending are never reported as this job's.
 - Print progress (`PrintStatus.print`, on `printing` and `paused` polls): `layer` is
   `print_stats.info.current_layer` and `layers` is `print_stats.info.total_layer` when it is above 0. Klipper
   fills `info` only when the slicer emits `SET_PRINT_STATS_INFO`, so either can be absent. `secondsLeft` is
@@ -290,6 +295,10 @@ SDCP (Smart Device Control Protocol), written from the
 
   A handle without `priorTask` (one written before this field) uses only the first two. Any other 9 or 8 maps
   to no state, like idle, and doesn't restart the timer.
+
+  A frame whose `PrintInfo.Filename` names another file, by base name, is never this job's, whatever the
+  stream has seen or the `TaskId` says: its printing, 9 and 8 frames all map to no state. So a print of someone
+  else's file after a resume shows nothing, and the idle timeout ends the stream if nothing of this job's comes.
 - Start: `START_PRINT` waits for the printer's ack.
   - Any non-zero ack is a `PrintNotStartedError`, so a cancel that races the start sends no `STOP_PRINT`. That
     covers 1 busy, which may be someone else's print, 2 file not found, and 3-7 file errors. `STOP_PRINT` isn't
@@ -340,7 +349,8 @@ numeric string (`"40"`); any other string (`"40%"`) makes the frame malformed.
 - `CurrentStatus`: 0 idle, 1 printing, 2 transferring.
 - `PrintInfo.Status`: 9 complete → `done`; 8 stopped → `canceled` ("stopped on printer"); 13 is the generic
   "printing" sub-state FDM lines report. Idle and other states emit nothing, so the UI keeps its prior state.
-- `PrintInfo.Progress` is a 0..100 percentage on most firmware and is normalised to 0..1; without it, progress
+- `PrintInfo.Progress` is a 0..100 percentage on most firmware and is normalised to 0..1. A whole number is
+  always a percentage, so `1` is 1%; only a fraction below 1 is read as already normalised. Without it, progress
   comes from `CurrentLayer / TotalLayer`.
 - Print progress (`PrintStatus.print`): `layer` from `PrintInfo.CurrentLayer` and `layers` from
   `PrintInfo.TotalLayer` when it is above 0, each only when it is a whole number. `secondsLeft` is

@@ -64,6 +64,24 @@ describe("parsePushFrame", () => {
     expect(read.kind === "malformed" && read.reason).toStartWith("Data.ErrorCode: Invalid input");
   });
 
+  test.each([
+    [0, 0],
+    [1, 0.01],
+    [2, 0.02],
+    [100, 1],
+    [12.5, 0.125],
+    [0.5, 0.5],
+  ])("reads Progress %p as %p", (Progress, progress) => {
+    const raw = JSON.stringify({
+      Topic: "sdcp/status/mb-1",
+      Data: { Status: { CurrentStatus: [1], PrintInfo: { Status: 13, Progress } } },
+    });
+    const read = parsePushFrame(raw);
+    expect(
+      read.kind === "frame" && read.frame.kind === "status" && read.frame.status.progress,
+    ).toBe(progress);
+  });
+
   test("a numeric-string Progress is read as a number", () => {
     const raw = JSON.stringify({
       Topic: "sdcp/status/mb-1",

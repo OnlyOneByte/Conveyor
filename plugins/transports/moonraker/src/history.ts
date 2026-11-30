@@ -58,3 +58,19 @@ export async function historyEnd(
   if (!job) return { kind: "unknown", why: `no history entry for ${filename}` };
   return endOf(job.status);
 }
+
+export const OTHER_FILE =
+  "the printer moved on to another file before this print ended; check the printer:";
+
+export async function otherFileEnd(
+  at: { base: string; headers: Record<string, string> },
+  ref: string,
+  other: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<PrintStatus> {
+  const ended = await historyEnd(at.base, at.headers, ref, timeoutMs, signal);
+  if (ended.kind === "ended") return ended.status;
+  const why = ended.kind === "unknown" ? ended.why : "the job is still in progress";
+  return { state: "failed", message: `${OTHER_FILE} ${other} (job history: ${why})` };
+}
