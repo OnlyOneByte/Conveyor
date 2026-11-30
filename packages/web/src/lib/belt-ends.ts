@@ -1,6 +1,6 @@
 import type { Politeness } from "./announce";
 import { API, type JobHistoryEntry } from "./api";
-import { trackJob } from "./belt";
+import { FETCH_MS, trackJob, within } from "./belt";
 import type { Catalog } from "./catalog";
 import { shown, statusError, unreachable } from "./http-error";
 import { rerunRequest } from "./rerun";
@@ -12,8 +12,8 @@ export const ENDS_MS = 10000;
 type Request = JobHistoryEntry["request"];
 
 export interface EndsFeed {
-  finished(since: number): Promise<number>;
-  needsYou(): Promise<JobHistoryEntry[]>;
+  finished(since: number, signal: AbortSignal): Promise<number>;
+  needsYou(signal: AbortSignal): Promise<JobHistoryEntry[]>;
   entry(id: string): Promise<JobHistoryEntry | null>;
   submit(body: Request): Promise<unknown>;
   retry(failed: JobHistoryEntry): Promise<Retried>;
@@ -43,21 +43,31 @@ const asStatus = (job: JobHistoryEntry) => ({
 export function createEnds(
   feed: EndsFeed,
   ui: EndsUi,
-  { now = () => new Date(), toasted = new Set<string>() } = {},
+  {
+    now = () => new Date(),
+    toasted = new Set<string>(),
+    deadline = () => AbortSignal.timeout(FETCH_MS),
+  } = {},
 ) {
   let failures = new Map<string, JobHistoryEntry>();
+  let asked = 0;
+  let applied = 0;
 
   async function refresh(): Promise<boolean> {
+    const mine = ++asked;
+    const signal = deadline();
     let away = false;
     const missed = (e: unknown) => {
       away ||= unreachable(e);
       return null;
     };
     const [finished, needs, catalog] = await Promise.all([
-      feed.finished(midnight(now())).catch(missed),
-      feed.needsYou().catch(missed),
-      feed.catalog().catch(() => null),
+      feed.finished(midnight(now()), signal).catch(missed),
+      feed.needsYou(signal).catch(missed),
+      within(feed.catalog(), signal).catch(() => null),
     ]);
+    if (mine < applied) return false;
+    applied = mine;
     ui.down?.(away);
     if (finished === null || needs === null) return false;
     failures = new Map(needs.map((job) => [job.id, job]));
@@ -150,8 +160,8 @@ const send = async (path: string, body: unknown = {}) => {
 };
 
 export const http = {
-  finished: async (since: number): Promise<number> => {
-    const r = await fetch(`${API}/jobs-history/counts?since=${since}`);
+  finished: async (since: number, signal?: AbortSignal): Promise<number> => {
+    const r = await fetch(`${API}/jobs-history/counts?since=${since}`, { signal });
     if (!r.ok) throw statusError(r, "GET /jobs-history/counts");
     const counts: unknown = await r.json();
     return typeof counts === "object" &&
@@ -161,8 +171,8 @@ export const http = {
       ? counts.done
       : 0;
   },
-  needsYou: async (): Promise<JobHistoryEntry[]> => {
-    const r = await fetch(`${API}/jobs/needs-you`);
+  needsYou: async (signal?: AbortSignal): Promise<JobHistoryEntry[]> => {
+    const r = await fetch(`${API}/jobs/needs-you`, { signal });
     if (!r.ok) throw statusError(r, "GET /jobs/needs-you");
     return r.json();
   },

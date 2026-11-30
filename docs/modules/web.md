@@ -50,6 +50,14 @@ submit it themselves.
     after that poll has answered. A job the poll still sees is followed until it ends, and its end refreshes them
     again. A job that already ended before the poll is in its history by then, since the worker records a job
     before it says it ended. So a job too quick for the belt to see still counts (#796).
+  - **Deadlines and order:** every request a poll or an end-count refresh waits on gets its own `FETCH_MS` (8 s)
+    deadline: the active-jobs read, each job's end read, the counts, Needs you and the catalog. So a slow active-jobs
+    answer can't use up a job's end read. An aborted active-jobs read counts as a failed poll, so the next tick polls
+    again instead of waiting behind it. An aborted count read keeps the last counts, like any other failed read, and
+    an aborted catalog read is treated like a failed one: the poll and the refresh go on without it. The shared catalog load
+    (`loadCatalog`) gives up at the same deadline and isn't cached, so a hung load can't hold every caller for its
+    60 s cache life. A refresh whose answer lands after a
+    newer refresh's answer is dropped, so the counts never step back to an older value (#800).
   - **Offline:** after `FAILS_TO_CLEAR` failed polls in a row the belt goes offline, keeping its last jobs, and says
     so once. When `GET /jobs-history/counts` or Needs you fails, the end counts keep their last values. When that
     failure is Conveyor being unreachable (a network error, or a `502`, `503` or `504`), the belt also shows its
