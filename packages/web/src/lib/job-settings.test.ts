@@ -35,8 +35,8 @@ describe("settingRows", () => {
   test("uses the form's labels, its order and its units", () => {
     const params = { divisionsX: 2, magnetHoles: true, gridY: 3, gridX: 2 };
     expect(settingRows(params, schema, ui)).toEqual([
-      { key: "gridX", label: "Width in 42mm units", value: "2 u · 84 mm" },
-      { key: "gridY", label: "Depth in 42mm units", value: "3 u · 126 mm" },
+      { key: "gridX", label: "Width in 42mm units", value: "2u · 84 mm" },
+      { key: "gridY", label: "Depth in 42mm units", value: "3u · 126 mm" },
       { key: "magnetHoles", label: "Magnet holes in base", value: "Yes" },
       { key: "divisionsX", label: "Compartments across", value: "2" },
     ]);

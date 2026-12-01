@@ -55,7 +55,7 @@
     <p class="sum">
       <b title={summary}>{summary}</b>
       <span class="line">
-        <span class="detail">{detail}</span>{#if !none} · <a href="#make-where" class="change">Change</a>{/if}
+        <span class="detail">{detail}</span>{#if !none}<span class="go">&nbsp;·&nbsp;<a href="#make-where" class="change">Change</a></span>{/if}
       </span>
     </p>
     {#if none}<a class="print" href="/printers?add">Add printer</a>
@@ -86,11 +86,11 @@
     -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
   }
   .line {
-    display: flex; gap: 0.6ch; min-width: 0; font: 500 var(--fs-mono) var(--mono);
+    display: flex; min-width: 0; font: 500 var(--fs-mono) var(--mono);
     color: color-mix(in oklch, var(--dock-ink) 85%, var(--dock-bg));
   }
   .detail { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .change { flex: none; }
+  .go { flex: none; white-space: nowrap; }
   .last {
     margin: 0 0 var(--s2); font-weight: 600;
     animation: rise var(--t-move) var(--ease-move) var(--t-fast) both;
@@ -126,7 +126,7 @@
     }
     .bar { padding: var(--s2-5) var(--s2-5) var(--s2-5) var(--s4); }
     b { font-size: var(--fs-body); }
-    .line { flex-wrap: wrap; }
+    .line { display: block; }
     .detail { white-space: normal; }
     .print { min-height: 50px; padding: 0 var(--s5); }
   }

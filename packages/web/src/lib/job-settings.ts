@@ -26,7 +26,7 @@ function formatValue(value: unknown, mmPerUnit: number | undefined): string | nu
   if (typeof value === "number") {
     return mmPerUnit === undefined
       ? String(value)
-      : `${value} u · ${Math.round(value * mmPerUnit)} mm`;
+      : `${value}u · ${Math.round(value * mmPerUnit)} mm`;
   }
   if (typeof value === "string") return value;
   return null;

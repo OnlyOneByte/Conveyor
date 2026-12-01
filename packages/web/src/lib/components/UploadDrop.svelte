@@ -23,11 +23,12 @@
   let took = false;
   let picks = 0;
   let input: HTMLInputElement;
+  let last: File | null = null;
 
   function take(file: File | null | undefined, dropped = false) {
     drag = null;
     if (!file) return;
-    picks += 1;
+    [picks, last] = [picks + 1, file];
     if (dropped && isStl(file.name)) {
       took = true;
       void announce(`Uploading ${file.name}.`);
@@ -73,6 +74,9 @@
     <Notice tone="err" title="The file didn't upload" role="alert" stamp={picks}>
       <span id="upload-error" slot="message">{error}</span>
       <ErrorDetails detail={why} />
+      <svelte:fragment slot="action">
+        {#if why && last}<button class="btn" type="button" on:click={() => take(last)}>Try again</button>{/if}
+      </svelte:fragment>
     </Notice>
   </div>
 {/if}
