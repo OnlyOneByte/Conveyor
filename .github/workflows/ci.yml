@@ -266,6 +266,9 @@ jobs:
     name: Docker build (${{ matrix.service }})
     runs-on: ubuntu-latest
     needs: typecheck
+    permissions:
+      contents: read
+      security-events: write
     strategy:
       fail-fast: false
       matrix:
@@ -300,14 +303,25 @@ jobs:
         if: always()
         with:
           name: image-scan-${{ matrix.service }}
-          path: image-scan.txt
+          path: |
+            image-scan.txt
+            image-scan.sarif
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload the image scan to code scanning
+        if: always() && hashFiles('image-scan.sarif') != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          sarif_file: image-scan.sarif
+          category: image-${{ matrix.service }}
 
   orca-slice:
     name: orca slice
     runs-on: ubuntu-latest
     needs: typecheck
+    permissions:
+      contents: read
+      security-events: write
     timeout-minutes: 30
     env:
       ORCA_RELEASE: "2.4.1"
@@ -363,9 +377,17 @@ jobs:
         if: always()
         with:
           name: image-scan-worker-orca
-          path: image-scan.txt
+          path: |
+            image-scan.txt
+            image-scan.sarif
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload the image scan to code scanning
+        if: always() && hashFiles('image-scan.sarif') != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          sarif_file: image-scan.sarif
+          category: image-worker-orca
       - name: Slice a cube with the bundled Orca profile as uid 10001 under the compose lockdown
         run: |
           docker compose run --rm --no-deps worker bun scripts/orca-smoke.ts | tee smoke.txt

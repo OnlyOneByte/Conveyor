@@ -26,6 +26,10 @@ trivy --skip-db-update --skip-java-db-update --scanners vuln --ignore-unfixed \
   --severity CRITICAL,HIGH --ignorefile /allowlist.yaml --show-suppressed \
   --exit-code 1 --format table "$image" > image-scan.txt
 status=$?
+trivy --skip-db-update --skip-java-db-update --scanners vuln --ignore-unfixed \
+  --severity CRITICAL,HIGH --ignorefile /allowlist.yaml \
+  --exit-code 0 --format sarif "$image" > image-scan.sarif
+sarif=$?
 set -e
 
 cat image-scan.txt
@@ -39,5 +43,9 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
 fi
 if [ "$status" != 0 ]; then
   echo "$title has a fixed high or critical vulnerability that .github/image-scan-allowlist.yaml doesn't accept" >&2
+fi
+if [ "$sarif" != 0 ]; then
+  echo "scan-image.sh: Trivy couldn't write the SARIF report for $title" >&2
+  [ "$status" != 0 ] || status=$sarif
 fi
 exit "$status"
