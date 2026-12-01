@@ -1,1 +1,1 @@
-`resize` sets the viewport to the given width and height and waits a frame, so a scene can cross a breakpoint while the page is open, as `nav-focus-follows` does to shrink a desktop window while a header nav link has focus.
+`resize` sets the viewport to the given width and height, waits until the page's `innerWidth` matches, then waits two more frames so media-query change listeners have run. A scene can then cross a breakpoint while the page is open, as `nav-focus-follows` does to shrink a desktop window while a header nav link has focus.

@@ -118,7 +118,7 @@
 <svelte:head><title>Printers · Conveyor</title></svelte:head>
 
 <PrintersHead
-  summary={loaded && !failed && printers.length ? printersSummary(printers, active) : ""}
+  summary={loaded && !failed && printers.length ? printersSummary(printers, active, cards.map((c) => c.card.tone)) : ""}
   ready={loaded} {failed} {add} check={() => void probe()} bind:button={head}
   empty={loaded && !failed && !printers.length} fallback={first}
 />
@@ -135,7 +135,7 @@
 {:else}
   <ul class="grid {waited ? 'lands' : 'enter'}" aria-label="Printers">
     {#each cards as { printer, card } (printer.id)}
-      <PrinterCard {printer} {card} how="{transportName(printer.transportId)} · {printer.address}" limits={limitsText(printer, generators)} edit={() => edit(printer)} changed={load} />
+      <PrinterCard {printer} {card} how={transportName(printer.transportId)} limits={limitsText(printer, generators)} edit={() => edit(printer)} changed={load} />
     {/each}
   </ul>
 {/if}
