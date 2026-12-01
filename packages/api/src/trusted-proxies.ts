@@ -38,9 +38,11 @@ export function clientKey(ip: string): string {
   const mapped = ip.toLowerCase().match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
   if (mapped?.[1]) return mapped[1];
   if (isIPv4(ip) || isIP(ip) !== 6) return ip;
-  const groups = expandIPv6(ip.toLowerCase().split("%")[0] ?? ip);
-  return `${groups
-    .slice(0, 4)
-    .map((g) => Number.parseInt(g, 16).toString(16))
-    .join(":")}::/64`;
+  const address = (ip.toLowerCase().split("%")[0] ?? ip).replace(
+    /(\d+)\.(\d+)\.(\d+)\.(\d+)$/,
+    (_, a: string, b: string, c: string, d: string) =>
+      `${(Number(a) * 256 + Number(b)).toString(16)}:${(Number(c) * 256 + Number(d)).toString(16)}`,
+  );
+  const groups = expandIPv6(address);
+  return groups.map((g) => Number.parseInt(g, 16).toString(16)).join(":");
 }

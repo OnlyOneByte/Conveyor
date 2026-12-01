@@ -69,7 +69,7 @@ describe("POST /auth/login's failure limit on a booted api", () => {
     }, 15_000);
   }
 
-  test("gives each client behind a trusted proxy its own budget, and an IPv6 /64 one", async () => {
+  test("gives each client behind a trusted proxy its own budget, an IPv6 one included", async () => {
     const api = await boot({ CONVEYOR_TRUSTED_PROXIES: "127.0.0.1,::1" });
     await statuses(
       api,
@@ -81,8 +81,8 @@ describe("POST /auth/login's failure limit on a booted api", () => {
       api,
       wrong(5, () => "2001:db8:1:2::1"),
     );
-    expect((await login(api, password, "2001:db8:1:2::abcd")).status).toBe(429);
-    expect((await login(api, password, "2001:db8:1:3::1")).status).toBe(200);
+    expect((await login(api, password, "2001:db8:1:2:0:0:0:1")).status).toBe(429);
+    expect((await login(api, password, "2001:db8:1:2::abcd")).status).toBe(200);
   }, 15_000);
 
   test("refuses to start with an invalid CONVEYOR_TRUSTED_PROXIES", async () => {

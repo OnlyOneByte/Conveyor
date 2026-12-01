@@ -29,6 +29,7 @@ export const JOB_STREAM_CLOSE = {
   failed: 1011,
   busy: 1013,
   restarting: 1012,
+  sessionEnded: 4401,
   unknownJob: 4404,
 } as const;
 

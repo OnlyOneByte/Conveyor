@@ -64,6 +64,7 @@ later event follows once and in order, and the server closes the socket with a c
 | --- | --- | --- |
 | `1000` | `job finished` | after the frame of a terminal event, including a job that had already finished when the socket opened |
 | `4404` | `unknown job` | no such job; no frame is sent |
+| `4401` | `session ended` | the session the socket was opened with logged out or expired |
 | `1011` | `job stream failed` | the snapshot, the event tail or the Redis subscribe failed |
 | `1013` | `too many job streams` | SQLite only: the polling cap below |
 | `1012` | `server restarting` | the api got SIGTERM or SIGINT and is shutting down; reconnect later |
@@ -202,7 +203,13 @@ row cannot turn the whole list into a 500. The limits are `DEFAULT_TAIL`; tests 
   password version, which never matches, so those cookies are refused and users log in again.
 - Password and signature checks compare fixed-length SHA-256 digests with `timingSafeEqual`, so a length
   mismatch cannot short-circuit the comparison.
-- The cookie is read from the `Cookie` header by hand; there is no cookie-parser dependency.
+- The cookie is read from the `Cookie` header by hand; there is no cookie-parser dependency. A request may
+  carry several `conveyor_session` cookies, for example one planted by a sibling host with `Domain=`; the
+  guard takes the first that verifies (`sessionToken`), so a planted one cannot shadow the real one, and
+  logout revokes each of them.
+- A WebSocket upgraded with a session lives only as long as that session. The guard records the token of
+  each upgrade, and `untilSessionEnds` closes the socket with `4401` when `POST /auth/logout` revokes that
+  session or its `exp` passes. Other sessions' sockets stay open.
 - With auth disabled there is no gate (a warning is logged at boot), and `POST /auth/login` answers `ok`.
 - `GET /auth/status` tells the client whether to show a login screen.
 - Every `/auth/*` response, a successful login included, carries `cache-control: private, no-store`, so
@@ -226,7 +233,8 @@ row cannot turn the whole list into a 500. The limits are `DEFAULT_TAIL`; tests 
   that count. The limiter is in memory, keeps at most 10,000 clients (the oldest is dropped first), and
   resets when the api restarts.
 - The client is `clientKey(req.ip)` (`trusted-proxies.ts`): an IPv4 address as is, an IPv4-mapped IPv6
-  address as its IPv4, and any other IPv6 address as its /64. `req.ip` is the socket peer, unless the peer is
+  address as its IPv4, and any other IPv6 address as its full address, so one device on a SLAAC LAN can't
+  lock out the rest of its /64. `req.ip` is the socket peer, unless the peer is
   in `CONVEYOR_TRUSTED_PROXIES`, which `index.ts` passes to Fastify's `trustProxy`; then it is the client
   that proxy reports in `X-Forwarded-For`. The setting is parsed strictly at boot (IPs or CIDRs, an invalid
   entry exits 1), and unset trusts nothing. Compose trusts Caddy's fixed address only.
