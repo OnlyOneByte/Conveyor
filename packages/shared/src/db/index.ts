@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { migrate } from "./migrate.js";
 import { ownerOnlyDbFiles } from "./owner-only.js";
 import { bindSecretsKey, encryptPlaintextSecrets, resolveSecretsKey } from "./printer-secrets.js";
+import { moveAddressUserinfo } from "./printers.js";
 import { SCHEMA_SQL } from "./schema.sql.js";
 import { DEFAULT_PRINTERS, DEFAULT_PROFILES } from "./seed.js";
 import { enableWal } from "./wal.js";
@@ -45,6 +46,7 @@ export function openDb(
   db.transaction(() => {
     migrate(db);
     encryptPlaintextSecrets(db);
+    moveAddressUserinfo(db);
   }).immediate();
   seedDefaults(db);
   singleton = db;

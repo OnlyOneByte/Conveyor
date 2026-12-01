@@ -11,6 +11,7 @@ import {
   StageError,
   type TransportPlugin,
 } from "@conveyor/shared";
+import { redactAddress } from "@conveyor/shared/address";
 import { requirePrinterAddress } from "@conveyor/shared/node";
 import { pruneLocalFiles } from "./prune.js";
 import { elegooStatusOnce, readinessOf } from "./ready.js";
@@ -78,7 +79,7 @@ export const elegoo: TransportPlugin = {
   async submit(gcode: GcodeArtifact, target: PrinterTarget, ctx: StageCtx): Promise<PrintHandle> {
     const filename = printerFileName(ctx.jobId);
     if (STUB) {
-      ctx.log(`[stub] elegoo upload ${gcode.path} → ${target.address}`);
+      ctx.log(`[stub] elegoo upload ${gcode.path} → ${redactAddress(target.address)}`);
       return elegooHandle(target, filename);
     }
 
@@ -98,7 +99,7 @@ export const elegoo: TransportPlugin = {
     const justBefore = await elegooStatusOnce(startAt, mainboardId, undefined, signal);
     refuseUnlessIdle("elegoo", readinessOf(justBefore));
     const priorTask = justBefore.kind === "status" ? (justBefore.status.taskId ?? "") : undefined;
-    ctx.log(`elegoo SDCP cmd ${SDCP_CMD.START_PRINT} → ${target.address}`);
+    ctx.log(`elegoo SDCP cmd ${SDCP_CMD.START_PRINT} → ${redactAddress(target.address)}`);
     await startPrint(startAt, mainboardId, filename, ackTimeoutMs, signal);
 
     return elegooHandle(target, filename, priorTask);

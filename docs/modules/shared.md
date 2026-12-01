@@ -357,7 +357,20 @@ Callers import from `@conveyor/shared/db` only; the module split is not part of 
 
 ### Printers and profiles
 
-A `Printer` carries only `hasSecrets`. The secrets are sealed in `secrets_json`, read server-side only through
+A `Printer` carries only `hasSecrets`, and its `address` never holds a `user:pass@`: `dbUpsertPrinter` and
+`moveAddressUserinfo` (run by `openDb`) move that into the secrets as `addressAuth`, and the worker's
+`resolvePrinterTarget` puts it back into the address it hands the transport (`splitUserinfo` and
+`withUserinfo` in `address.ts`). `splitUserinfo` is the one place that finds where the userinfo ends: at the last `@` of the authority, which
+ends at the first `/`, `?`, `#` or `\` after a scheme (as WHATWG URLs do) and at the first `/` without one.
+`printerHost` and `addressParts` read the address `splitUserinfo` leaves, so the host the check approves is
+always the host that is stored and connected to. It trims the address first, and after a scheme it skips the
+whole run of `/` and `\` that WHATWG URLs skip. As a backstop, `dbUpsertPrinter` refuses to save a URL in
+which `new URL(...)` still finds a user name or password (`urlStillHasUserinfo`), and the api refuses an
+address holding a control character. `withUserinfo` replaces a lone surrogate and percent-encodes every character a URL's userinfo can't hold
+(`@`, `/`, `?`, `#` and the like), so a saved `addressAuth` such as `x@evil.example/` stays userinfo and the
+host stays the saved one. `markSubmitted` stores the print handle's address without the userinfo, and a
+resumed run puts it back from the printer target when the host is unchanged. The worker's `settleError` and
+job notes replace `<userinfo>@` with `***@` before anything is stored. The secrets are sealed in `secrets_json`, read server-side only through
 `dbGetPrinterSecrets`, and never serialized to clients.
 `Printer.allowedGenerators` is returned to clients so a form can round-trip it. `undefined` means no
 restriction, which is deliberately distinct from `[]`, an empty allowlist that permits nothing; a stored

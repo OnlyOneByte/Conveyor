@@ -1,9 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
+import { splitUserinfo, urlStillHasUserinfo } from "../address.js";
 import { readJson } from "./json.js";
 import { dbGetPrinterSecrets, sealPrinterSecrets } from "./printer-secrets.js";
 
 export const MAX_PRINTER_SECRETS = 16;
+export const ADDRESS_AUTH = "addressAuth";
 
 export type PrinterSecretsPatch = Record<string, string | null>;
 
@@ -19,7 +21,11 @@ export interface PrinterInput {
 export class PrinterSecretsWriteError extends Error {
   override name = "PrinterSecretsWriteError";
   constructor(
-    readonly kind: "TooManySecrets" | "StoredSecretsUnreadable" | "SecretsNeedReentry",
+    readonly kind:
+      | "TooManySecrets"
+      | "StoredSecretsUnreadable"
+      | "SecretsNeedReentry"
+      | "AddressHoldsPassword",
     message: string,
   ) {
     super(message);
@@ -136,7 +142,21 @@ function movedWithSecrets(db: Database, p: PrinterInput): boolean {
   return before.address !== p.address || before.transport_id !== p.transportId;
 }
 
-function upsertPrinter(db: Database, p: PrinterInput): void {
+function withAddressAuth(input: PrinterInput): { p: PrinterInput; clear: boolean } {
+  const { address, userinfo } = splitUserinfo(input.address);
+  if (urlStillHasUserinfo(address)) {
+    throw new PrinterSecretsWriteError(
+      "AddressHoldsPassword",
+      "the address still carries a user name or password Conveyor can't separate; write it as user:password@host",
+    );
+  }
+  if (userinfo === undefined) return { p: { ...input, address }, clear: false };
+  const secrets = { ...input.secrets, [ADDRESS_AUTH]: userinfo };
+  return { p: { ...input, address, secrets }, clear: input.secrets === null };
+}
+
+function upsertPrinter(db: Database, input: PrinterInput): void {
+  const { p, clear } = withAddressAuth(input);
   const moved = movedWithSecrets(db, p);
   const resent =
     p.secrets === null || (p.secrets !== undefined && Object.keys(p.secrets).length > 0);
@@ -146,7 +166,7 @@ function upsertPrinter(db: Database, p: PrinterInput): void {
       "The address or printer software changed, so the saved secrets won't be sent to it. Enter them again, or clear the saved secrets to save without them.",
     );
   }
-  const secrets = p.secrets ? mergedSecrets(db, p.id, p.secrets, moved) : null;
+  const secrets = p.secrets ? mergedSecrets(db, p.id, p.secrets, moved || clear) : null;
   db.prepare(
     `INSERT INTO printers (id, transport_id, name, address, secrets_json, allowed_generators_json, created_at)
      VALUES (?,?,?,?,?,?,?)
@@ -178,4 +198,45 @@ export function dbRecordPrinterCheck(db: Database, id: string, check: PrinterChe
        last_seen_at = IIF(?2, MAX(COALESCE(last_seen_at, 0), ?1), last_seen_at)
      WHERE id = ?3`,
   ).run(check.at, check.reachable, id);
+}
+
+export function moveAddressUserinfo(db: Database): void {
+  const rows = db
+    .query<{ id: string; address: string }, []>(
+      "SELECT id, address FROM printers WHERE address LIKE '%@%'",
+    )
+    .all();
+  const update = db.prepare("UPDATE printers SET address = ?, secrets_json = ? WHERE id = ?");
+  for (const row of rows) {
+    const { address, userinfo } = splitUserinfo(row.address);
+    if (userinfo === undefined) continue;
+    const stored = dbGetPrinterSecrets(db, row.id);
+    if (!stored.ok) {
+      console.warn(
+        `[printers] printer ${row.id} has a password in its address and unreadable secrets; save it again to move the password into its secrets`,
+      );
+      continue;
+    }
+    const merged = { ...stored.value, [ADDRESS_AUTH]: userinfo };
+    update.run(address, sealPrinterSecrets(db, row.id, merged), row.id);
+  }
+  stripHandleUserinfo(db);
+}
+
+function stripHandleUserinfo(db: Database): void {
+  const jobs = db
+    .query<{ id: string; print_handle_json: string }, []>(
+      "SELECT id, print_handle_json FROM jobs WHERE print_handle_json LIKE '%@%'",
+    )
+    .all();
+  const update = db.prepare("UPDATE jobs SET print_handle_json = ? WHERE id = ?");
+  for (const job of jobs) {
+    const read = readJson(job.print_handle_json);
+    const handle = read.ok ? read.value : undefined;
+    if (!handle || typeof handle !== "object" || !("address" in handle)) continue;
+    if (typeof handle.address !== "string") continue;
+    const { address, userinfo } = splitUserinfo(handle.address);
+    if (userinfo === undefined) continue;
+    update.run(JSON.stringify({ ...handle, address }), job.id);
+  }
 }

@@ -1,5 +1,5 @@
 import { isBundledProfilePath } from "@conveyor/shared";
-import { MAX_PRINTER_SECRETS } from "@conveyor/shared/db";
+import { ADDRESS_AUTH, MAX_PRINTER_SECRETS } from "@conveyor/shared/db";
 import { z } from "zod";
 import { apiRegistry } from "./registry.js";
 
@@ -29,9 +29,10 @@ const secretsSchema = z
     z.string().min(1).max(MAX_SECRET_KEY_LENGTH),
     z.string().max(MAX_SECRET_VALUE_LENGTH).nullable(),
   )
+  .refine((secrets) => Object.keys(secrets).length <= MAX_SECRETS, `at most ${MAX_SECRETS} secrets`)
   .refine(
-    (secrets) => Object.keys(secrets).length <= MAX_SECRETS,
-    `at most ${MAX_SECRETS} secrets`,
+    (secrets) => typeof secrets[ADDRESS_AUTH] !== "string",
+    `${ADDRESS_AUTH} comes from the printer address; put user:password@ in the address instead`,
   );
 
 const printerSchema = z.object({
@@ -41,7 +42,15 @@ const printerSchema = z.object({
     .min(1)
     .refine((id) => apiRegistry.transports.has(id), "unknown transport"),
   name: z.string().min(1).max(200),
-  address: z.string().min(1).max(255),
+  address: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine((address) => address.isWellFormed(), "the address holds a broken character")
+    .refine(
+      (address) => !/\p{Cc}/u.test(address),
+      "the address contains a control character or line break",
+    ),
   secrets: secretsSchema.nullable().optional(),
   allowedGenerators: z
     .array(z.string().refine((id) => apiRegistry.generators.has(id), "unknown generator"))

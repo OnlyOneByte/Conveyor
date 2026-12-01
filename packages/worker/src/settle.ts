@@ -10,7 +10,9 @@ import {
   note,
   noteText,
   StageError,
+  storedNotes,
 } from "@conveyor/shared";
+import { splitUserinfo } from "@conveyor/shared/address";
 import { ENGINE_LOG } from "@conveyor/shared/node";
 import { ResumeFailedError } from "./print.js";
 import {
@@ -28,8 +30,18 @@ import { stopPrinter } from "./stop.js";
 const HISTORY_ATTEMPTS = 3;
 const DEFAULT_HISTORY_RETRY_MS = 250;
 
-const noted = (run: Run, first?: Note): NoteText | undefined =>
-  joinNotes(first && noteText(first), run.priorNotes, run.notes);
+const userinfoOf = (run: Run) =>
+  run.print ? splitUserinfo(run.print.printer.address).userinfo : undefined;
+
+const scrubbed = (run: Run, text: string): string => {
+  const userinfo = userinfoOf(run);
+  return userinfo ? text.split(`${userinfo}@`).join("***@") : text;
+};
+
+const noted = (run: Run, first?: Note): NoteText | undefined => {
+  const text = joinNotes(first && noteText(first), run.priorNotes, run.notes);
+  return text && storedNotes(scrubbed(run, text));
+};
 
 const removeTree = (path: string) => rm(path, { recursive: true, force: true });
 
@@ -169,5 +181,7 @@ export async function settleError(run: Run, err: unknown): Promise<TerminalState
   }
   const se =
     err instanceof StageError ? err : new StageError(run.stage, messageOf(err), { cause: err });
-  return settleFailed(run, se);
+  const reason = scrubbed(run, se.reason);
+  const safe = reason === se.reason ? se : new StageError(se.stage, reason);
+  return settleFailed(run, safe);
 }

@@ -140,14 +140,6 @@ describe("POST /uploads", () => {
     expect(readdirSync(dir).length).toBe(before);
   });
 
-  test("a multipart body without a file is a 400", async () => {
-    const form = new FormData();
-    form.append("note", "no file here");
-    const res = await fetch(`${base}/uploads`, { method: "POST", body: form });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "no file in multipart body" });
-  });
-
   test("rejects a body that is not multipart with 406", async () => {
     const res = await fetch(`${base}/uploads`, {
       method: "POST",

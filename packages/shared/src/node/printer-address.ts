@@ -1,6 +1,13 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
-import { addressParts, hasScheme, hostPortOf, parseHostPort, redactAddress } from "../address.js";
+import {
+  addressParts,
+  hasScheme,
+  hostPortOf,
+  parseHostPort,
+  redactAddress,
+  splitUserinfo,
+} from "../address.js";
 import { StageError } from "../context.js";
 
 export const ALLOW_SETTING = "PRINTER_ADDRESS_ALLOW";
@@ -148,7 +155,7 @@ function authorityOf(text: string): string {
 }
 
 export function printerHost(address: string): string | undefined {
-  const text = address.trim();
+  const text = splitUserinfo(address.trim()).address;
   const url = hasScheme(text) ? text : `http://${authorityOf(text)}`;
   if (!URL.canParse(url)) return undefined;
   return normalHost(new URL(url).hostname) || undefined;

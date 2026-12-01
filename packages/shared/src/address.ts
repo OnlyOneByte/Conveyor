@@ -21,6 +21,44 @@ export function redactAddress(text: string): string {
   return text.replace(USERINFO, "$1***@");
 }
 
+const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:[/\\]{2}/i;
+const SCHEME_START = /^[a-z][a-z0-9+.-]*:[/\\]*/i;
+
+const authorityStart = (address: string) =>
+  WITH_SCHEME.test(address)
+    ? (address.match(SCHEME_START)?.[0].length ?? 0)
+    : address.startsWith("//")
+      ? 2
+      : 0;
+
+export function splitUserinfo(input: string): { address: string; userinfo?: string } {
+  const address = input.trim();
+  const start = authorityStart(address);
+  const rest = address.slice(start);
+  const stop = WITH_SCHEME.test(address) ? rest.search(/[/?#\\]/) : rest.indexOf("/");
+  const authority = stop === -1 ? rest : rest.slice(0, stop);
+  const at = authority.lastIndexOf("@");
+  if (at === -1) return { address: input };
+  const stripped = `${address.slice(0, start)}${rest.slice(at + 1)}`;
+  const userinfo = authority.slice(0, at);
+  return userinfo ? { address: stripped, userinfo } : { address: stripped };
+}
+
+export function urlStillHasUserinfo(address: string): boolean {
+  if (!WITH_SCHEME.test(address) || !URL.canParse(address)) return false;
+  const url = new URL(address);
+  return url.username !== "" || url.password !== "";
+}
+
+const NOT_USERINFO = /[^A-Za-z0-9\-._~!$&'()*+,;=:%]/g;
+
+export function withUserinfo(address: string, userinfo: string | undefined): string {
+  if (!userinfo) return address;
+  const safe = userinfo.toWellFormed().replace(NOT_USERINFO, (c) => encodeURIComponent(c));
+  const start = authorityStart(address);
+  return `${address.slice(0, start)}${safe}@${address.slice(start)}`;
+}
+
 function problem(why: string): Problem {
   return { kind: "invalid", why };
 }
@@ -99,9 +137,8 @@ export function hostPortOf(address: string): string {
 }
 
 export function addressParts(address: string): { host: string; path: string } {
-  const bare = address.replace(/^\/\//, "");
+  const bare = splitUserinfo(address).address.replace(/^\/\//, "");
   const slash = bare.indexOf("/");
-  const authority = slash === -1 ? bare : bare.slice(0, slash);
-  const path = slash === -1 ? "" : bare.slice(slash);
-  return { host: authority.slice(authority.lastIndexOf("@") + 1), path };
+  const host = slash === -1 ? bare : bare.slice(0, slash);
+  return { host, path: slash === -1 ? "" : bare.slice(slash) };
 }

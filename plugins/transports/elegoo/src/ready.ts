@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type PrinterReadiness, PrintNotStartedError } from "@conveyor/shared";
+import { redactAddress } from "@conveyor/shared/address";
 import {
   buildCommand,
   parsePushFrame,
@@ -55,7 +56,7 @@ export function elegooStatusOnce(
     };
     const fail = (why: string) => {
       finish();
-      reject(new PrintNotStartedError(`elegoo idle check from ${address}: ${why}`));
+      reject(new PrintNotStartedError(`elegoo idle check from ${redactAddress(address)}: ${why}`));
     };
     const timer = setTimeout(() => fail(`no status within ${timeoutMs} ms`), timeoutMs);
     ws.onopen = () =>

@@ -83,6 +83,8 @@ export async function registerCatalogRoutes(
       dbUpsertPrinter(openDb(), parsed.data);
     } catch (err) {
       if (!(err instanceof PrinterSecretsWriteError)) throw err;
+      if (err.kind === "AddressHoldsPassword")
+        return reply.code(400).send({ error: err.message, field: "address" });
       const code = err.kind === "TooManySecrets" ? 400 : 409;
       return reply.code(code).send({ error: err.message, field: "secrets" });
     }

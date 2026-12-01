@@ -11,7 +11,12 @@ import {
   StageError,
   type TransportPlugin,
 } from "@conveyor/shared";
-import { addressParts, formatHostPort, parseHostPort } from "@conveyor/shared/address";
+import {
+  addressParts,
+  formatHostPort,
+  parseHostPort,
+  redactAddress,
+} from "@conveyor/shared/address";
 import { multipartFileUpload, refuseRedirect, uploadSignal } from "@conveyor/shared/node";
 import { historyEnd, otherFileEnd } from "./history.ts";
 import { poll, positiveSetting, reach, unresolved } from "./poll.ts";
@@ -36,7 +41,7 @@ export const moonraker: TransportPlugin = {
   async submit(gcode: GcodeArtifact, target: PrinterTarget, ctx: StageCtx): Promise<PrintHandle> {
     const filename = printerFileName(ctx.jobId);
     if (STUB) {
-      ctx.log(`[stub] upload ${filename} → ${target.address} and start`);
+      ctx.log(`[stub] upload ${filename} → ${redactAddress(target.address)} and start`);
       return {
         transportId: "moonraker",
         printerId: target.id,
