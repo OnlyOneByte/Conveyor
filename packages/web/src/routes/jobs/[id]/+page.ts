@@ -29,8 +29,13 @@ async function page(id: string, fetch: typeof globalThis.fetch) {
     fetchCatalogPrinters(fetch).catch(() => []),
     fetchCatalogProfiles(fetch).catch(() => []),
   ]);
-  const settled = job && SETTLED.includes(job.state) ? job : null;
-  const view = settled ? null : await liveView(id, fetch);
+  const settledOf = (entry: typeof job) => (entry && SETTLED.includes(entry.state) ? entry : null);
+  let settled = settledOf(job);
+  let view = settled ? null : await liveView(id, fetch);
+  if (view && SETTLED.includes(view.state)) {
+    settled = settledOf(await fetchJobHistoryEntry(id, fetch).catch(() => null));
+    if (settled) view = null;
+  }
   if (!settled && !view) return empty;
   const generatorId = settled?.request.generator.id ?? view?.generator?.id;
   const printerId = settled?.request.printerId ?? view?.printerId ?? "";

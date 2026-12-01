@@ -405,9 +405,15 @@ instead of enqueueing a job that cannot run.
 
 ### Jobs
 
-`dbRecordJob` writes the settled record of a finished run, typed as `SettledJob`. A job migrated from a station that had already
+`dbRecordJob` writes the settled record of a finished run, typed as `SettledJob`, and returns whether the write took effect. With `unlessSettled` it writes only when the job has no `done`, `failed` or `canceled` row yet, in one `INSERT … ON CONFLICT … DO UPDATE … WHERE` statement, so two writers racing for a job's final row can't both win. A job migrated from a station that had already
 been deleted has a null printer and profile; `rowToJob` surfaces them as empty strings rather than invent
 values.
+
+On the Redis queue the history row is the arbiter of how a job ended, for the two writers that settle a job the worker isn't running:
+- **`settleQueuedCancel`:** settles a queued job canceled by the api (`settleQueuedCancelOn`) or during the worker's hold wait (`settleHeldCancel`).
+- **The reaper:** records an orphan as `failed`.
+
+Each writes its final row with `unlessSettled` and announces its status only if its own write took effect. So a reader never sees a terminal status before its history row, and a reaper racing a cancel can't overwrite `canceled` with `failed`.
 
 `rowToJob` parses `params_json`, `error_json` and `timings_json` one at a time, each checked with a zod schema:
 params an object, error `{ stage, reason }`, timings an array of `{ stage, enteredAt, durationMs? }`. A column

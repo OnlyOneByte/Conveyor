@@ -1,4 +1,13 @@
-import { isTerminal, type JobRequest, type JobState, type JobStatusEvent } from "@conveyor/shared";
+import type { Database } from "bun:sqlite";
+import {
+  isTerminal,
+  type JobRequest,
+  type JobState,
+  type JobStatusEvent,
+  publishStatus,
+  type StatusScriptClient,
+} from "@conveyor/shared";
+import { settleQueuedCancel } from "@conveyor/shared/db";
 
 export interface CancelableJob {
   data: JobRequest;
@@ -17,6 +26,13 @@ interface CancelResult {
   code: 200 | 202 | 404;
   body: { ok: boolean; jobId: string; state?: JobState | "canceling"; error?: string };
 }
+
+export const settleQueuedCancelOn =
+  (commands: StatusScriptClient, db: () => Database) =>
+  (jobId: string, req: JobRequest): Promise<boolean> =>
+    settleQueuedCancel(db(), jobId, req, () =>
+      publishStatus(commands, { jobId, state: "canceled", at: Date.now() }),
+    );
 
 const REMOVABLE = new Set(["waiting", "delayed", "prioritized", "waiting-children"]);
 
