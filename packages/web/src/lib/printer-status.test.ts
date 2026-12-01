@@ -94,7 +94,7 @@ describe("printerCard", () => {
       detail: "Didn't answer within 2 seconds. Last answered 3h ago.",
     });
     expect(printerCard(voron, { ...down, reason: "ECONNREFUSED" }, [], null, NOW).detail).toBe(
-      "Refused the connection. Is the printer's software running? It hasn't answered since it was added.",
+      "Refused the connection. Is the printer's software running? It has never answered, so check that it's on and that its address is right.",
     );
   });
 

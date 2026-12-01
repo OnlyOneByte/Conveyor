@@ -186,6 +186,9 @@ test("one page's change captures only the scenes that reach it", () => {
   const first = named("packages/web/src/lib/components/FirstPrinter.svelte");
   for (const scene of ["printers-first-lands-wide", "printers-first-lands-phone"])
     expect(first).toContain(scene);
+  expect(named("packages/web/src/lib/components/NextStep.svelte")).toContain(
+    "first-run-printers-save",
+  );
   expect(named("packages/web/src/lib/components/MakeMat.svelte")).toContain("first-load-enter");
   const card = named("packages/web/src/lib/components/PrinterCard.svelte");
   for (const scene of ["printers-health-wide", "printers-long-address-phone"])

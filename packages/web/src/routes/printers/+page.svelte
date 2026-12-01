@@ -14,6 +14,7 @@
   } from "#lib/api.js";
   import { POLL_MS } from "#lib/belt.js";
   import FirstPrinter from "#lib/components/FirstPrinter.svelte";
+  import NextStep from "#lib/components/NextStep.svelte";
   import PrinterCard from "#lib/components/PrinterCard.svelte";
   import PrintersHead from "#lib/components/PrintersHead.svelte";
   import StateCard from "#lib/components/StateCard.svelte";
@@ -133,6 +134,7 @@
 {:else if !printers.length}
   <FirstPrinter none {add} bind:button={first} />
 {:else}
+  {#if waited}<NextStep name={printers[0]?.name ?? "Your printer"} />{/if}
   <ul class="grid {waited ? 'lands' : 'enter'}" aria-label="Printers">
     {#each cards as { printer, card } (printer.id)}
       <PrinterCard {printer} {card} how={transportName(printer.transportId)} limits={limitsText(printer, generators)} edit={() => edit(printer)} changed={load} />

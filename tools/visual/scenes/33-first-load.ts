@@ -17,8 +17,7 @@ const noJobs: Step[] = [
   { fulfill: "**/api/jobs/active", status: 200, json: [] },
   { fulfill: "**/api/jobs-history?*", status: 200, json: [] },
   { fulfill: "**/api/jobs-history/counts", status: 200, json: { done: 0, failed: 0, canceled: 0 } },
-  { click: ".pill >> text=Printed" },
-  { click: ".pill >> text=All" },
+  { reload: true },
   { waitFor: `${BELT} >> text=No jobs yet` },
 ];
 
@@ -121,9 +120,12 @@ export const scenes: Scene[] = [
     fullPage: false,
     steps: [
       ...noJobs,
+      { absent: "main .pills" },
+      { fulfill: "**/api/jobs/active", status: 200, json: [firstJob] },
+      { waitFor: LIST, timeout: 8000 },
+      { waitFor: "main .pills" },
       { click: ".pill >> text=Printed" },
       { waitFor: "main .state.empty:not(.belt)" },
-      { fulfill: "**/api/jobs/active", status: 200, json: [firstJob] },
       { click: ".pill >> text=All" },
       { waitFor: "main .enter [data-id='first-job']" },
       { absent: "main .lands" },

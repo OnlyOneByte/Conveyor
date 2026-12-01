@@ -56,7 +56,7 @@ function runningLine(view: JobView): string {
 
 function lastSeen(printer: CatalogPrinter, now: number): string {
   return printer.lastSeenAt === undefined
-    ? "It hasn't answered since it was added."
+    ? "It has never answered, so check that it's on and that its address is right."
     : `Last answered ${ago(printer.lastSeenAt, now)}.`;
 }
 

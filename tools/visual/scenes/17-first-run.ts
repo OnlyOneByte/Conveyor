@@ -128,6 +128,12 @@ export const scenes: Scene[] = [
       { waitFor: "main ul[aria-label=Printers] li" },
       { absent: "main .state" },
       { waitFor: "main .acts button.primary:focus >> text=Add printer" },
+      { waitFor: "main .next[role=status] >> text=MK4 is set up." },
+      { waitFor: "main .next a.btn.primary[href='/'] >> text=Make something" },
+      {
+        waitFor:
+          "main .card .now >> text=It has never answered, so check that it's on and that its address is right.",
+      },
     ],
   },
   {
