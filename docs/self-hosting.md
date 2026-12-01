@@ -29,7 +29,7 @@ Conveyor runs as a Docker Compose stack: Caddy (TLS and routing), `web` (the PWA
    Generate the secret with `openssl rand -hex 32` and paste the output; `.env` does not run commands.
 
    - `CONVEYOR_PASSWORD` must be 12 to 512 characters. 512 is also the longest password the login form accepts.
-   - `CONVEYOR_AUTH_SECRET` must be at least 32 characters, not counting leading or trailing whitespace. Keep it the same across restarts: it signs session cookies, so changing it logs everyone out. Changing `CONVEYOR_PASSWORD` logs everyone out too, and **Log out** ends that session on the server, not just in the browser.
+   - `CONVEYOR_AUTH_SECRET` must be at least 32 characters, not counting leading or trailing whitespace. Keep it the same across restarts: it signs session cookies, so changing it logs everyone out. Changing `CONVEYOR_PASSWORD` logs everyone out too, and **Log out** ends that session on the server, not just in the browser. It also closes the live job updates that session had open (WebSocket close code `4401`), as does the session expiring; other sessions keep theirs.
    - Wrap each value in single quotes. Compose interpolates `$` in unquoted and double-quoted `.env` values, so `pa$$w$ord` would reach the API as `pa$w`: `$$` becomes `$` and `$ord` becomes an empty variable. Inside single quotes every character is literal. A value that itself contains a single quote cannot be single-quoted; pick another value.
 
 4. Start the stack and wait until every service is healthy:
@@ -38,7 +38,7 @@ Conveyor runs as a Docker Compose stack: Caddy (TLS and routing), `web` (the PWA
    docker compose up -d --build --wait
    ```
 
-   `--wait` returns once the api and web pass their health checks. If it fails, `docker compose ps` shows which service is not healthy and `docker compose logs <service>` says why: an api missing `CONVEYOR_PASSWORD` stays `unhealthy` and names the variable.
+   `--wait` returns once the api and web pass their health checks. If it fails, `docker compose ps` shows which service is not healthy and `docker compose logs <service>` says why: an api missing `CONVEYOR_PASSWORD` exits at once and Compose keeps restarting it (`docker compose ps` shows it `restarting`), and `docker compose logs api` names the variable.
 
 5. Open <https://localhost> on the host machine and sign in with `CONVEYOR_PASSWORD`. Caddy serves `localhost` with its internal CA, so the browser asks you to trust the certificate once.
 
@@ -295,11 +295,11 @@ It answers `503` when the job queue can't be counted.
 
 Every service logs through Docker's `json-file` driver capped at 3 files of 10 MB, so logs can't fill a small SD card. `docker compose logs <service>` reads them.
 
-`docker compose stop` and `docker compose down` send SIGTERM. The api then stops taking requests, tells every open job page "server restarting" (WebSocket close code `1012`, so the page knows to reconnect and doesn't treat it as the job finishing), and exits within about a second. If it has not finished closing after 3 seconds, it exits anyway. The `web` container also stops in under a second. The `worker` stops taking jobs and exits as soon as no job is running. On the default Redis queue it waits for a running job to finish, for up to its 60 s grace period (`stop_grace_period`); then Docker kills it. That job is not run again: within a couple of minutes of the worker coming back, it's recorded as failed and shows in **Needs you**. BullMQ's stalled check fails it within about 30 seconds, and the reaper records it on its next sweep, which runs every minute. Its reason reads "the worker stopped before recording how this job ended; check the printer before you retry". Look at the printer before you retry it, since the print may already be on the bed. So the whole stack stops in about 3 seconds when idle, and in up to a minute mid-job.
+`docker compose stop` and `docker compose down` send SIGTERM. The api then stops taking requests, tells every open job page "server restarting" (WebSocket close code `1012`, so the page knows to reconnect and doesn't treat it as the job finishing), and exits within about a second. If it has not finished closing after 3 seconds, it exits anyway. The `web` container also stops in under a second. The `worker` stops taking jobs and releases the ones it is running. On the default SQLite queue, a job still modelling or slicing goes back to the queue and runs again on the next start. A g-code upload under way is left to finish, for up to the worker's 60 s grace period (`stop_grace_period`). A job already printing is left on the printer, and the next worker watches it to the end without sending the file again. An upload that outlasts the grace period is killed, and the job is then failed and its printer held ([Releasing a held printer](#releasing-a-held-printer)). On the Redis queue the worker waits for a running job to finish, for up to the same 60 s; then Docker kills it. That job is not run again: within a couple of minutes of the worker coming back, it's recorded as failed and shows in **Needs you**. BullMQ's stalled check fails it within about 30 seconds, and the reaper records it on its next sweep, which runs every minute. Its reason reads "the worker stopped before recording how this job ended; check the printer before you retry". Look at the printer before you retry it, since the print may already be on the bed. So the whole stack stops in about 3 seconds when idle, and in up to a minute during an upload (SQLite queue) or a running job (Redis queue).
 
 ## Printer secrets and backups
 
-Printer credentials (Moonraker API keys, Elegoo mainboard ids) are encrypted in the database with AES-256-GCM. With `CONVEYOR_SECRETS_KEY` unset, the first start writes a random key to `./data/secrets.key` (readable only by its owner), and the api and worker both use it, so an existing install needs no manual step. The first start also encrypts any credentials already stored, once.
+Printer credentials (Moonraker API keys, Elegoo mainboard ids, and the `user:pass@` of a printer address) are encrypted in the database with AES-256-GCM. With `CONVEYOR_SECRETS_KEY` unset, the first start writes a random key to `./data/secrets.key` (readable only by its owner), and the api and worker both use it, so an existing install needs no manual step. The first start also encrypts any credentials already stored, once.
 
 To keep the key out of the data volume, set it in `.env` instead:
 
@@ -312,7 +312,7 @@ To move an install that already generated a key, paste the contents of `./data/s
 - Back up the key separately from `conveyor.db`. A copy of the database alone does not reveal printer credentials; the database and the key together do. Encryption protects copies and backups of the database, not a host where someone can read both.
 - A malformed key, or a key other than the one the database was encrypted with, stops the api and worker at startup with a `[secrets] refusing to start` error. Neither ever prints the key.
 - If `secrets.key` is readable or writable by anyone but its owner, both services print a `[secrets]` warning at startup. Fix it with `chmod 600 data/secrets.key`.
-- If the key is lost, the stored credentials cannot be recovered. Clear them and enter them again: stop the stack, run `sqlite3 data/conveyor.db "UPDATE printers SET secrets_json = NULL; DELETE FROM meta WHERE key = 'secrets_key_check';"`, start it, and save each printer's credentials again.
+- If the key is lost, the stored credentials cannot be recovered. Clear them and enter them again: stop the stack, run `sqlite3 data/conveyor.db "UPDATE printers SET secrets_json = NULL; DELETE FROM meta WHERE key = 'secrets_key_check';"`, start it, and save each printer's credentials again, including any `user:pass@` in its address.
 
 ### Upgrading and rolling back
 
@@ -321,6 +321,8 @@ Upgrade the api and the worker together; `docker compose up -d --build` does bot
 A local `--build` reuses Docker's build cache, including the api's, worker's and web's OS-package layers from your last build. To pick up Debian's security fixes since then, rebuild those layers with `docker compose build --build-arg OS_REFRESH="$(scripts/os-refresh-key.sh)"` from the checkout, then `docker compose up -d`. The key changes only when Debian's package lists for the images' suites change. A fix released earlier the same day rebuilds those layers, and with nothing new the cached ones are kept.
 
 Older images cannot read the encrypted column either: the printer list answers `500`. To go back to a version from before encryption, stop the stack, run the same `sqlite3` command as for a lost key, start the older images, and enter each printer's credentials again. Restoring a `conveyor.db` backup taken before the upgrade works too.
+
+Releases before #870 also lose a printer address's `user:pass@`: the first start after the upgrade moved it into the encrypted secrets, which those releases don't read. After rolling back, enter it in the printer's address again, or restore a backup taken before the upgrade.
 
 ## Backup and restore
 
@@ -388,7 +390,7 @@ A full backup takes `./data` and both volumes at once, with the stack stopped:
 )
 ```
 
-`docker compose stop` takes about 3 seconds when no job is running, and up to a minute while one is ([Health checks, logs and stopping](#health-checks-logs-and-stopping)). Take full backups when the printers are idle. The tarball is created `0600`: it holds Caddy's CA private key and the secrets key next to the database, so anyone who can read it can sign certificates your devices trust and decrypt the printer credentials.
+`docker compose stop` takes about 3 seconds when no job is running, and up to a minute while a job is uploading to a printer (SQLite queue) or running (Redis queue) ([Health checks, logs and stopping](#health-checks-logs-and-stopping)). Take full backups when the printers are idle. The tarball is created `0600`: it holds Caddy's CA private key and the secrets key next to the database, so anyone who can read it can sign certificates your devices trust and decrypt the printer credentials.
 
 To restore it, on the same host or a new one with the same checkout and `.env`:
 
@@ -535,12 +537,12 @@ v0.1.4 is the last tagged release. Upgrading from it to the current release cros
 
 1. **Resume a paused queue.** Run `docker compose exec redis redis-cli HGET bull:conveyor-jobs:meta paused`. If it prints `1`, resume the queue first ([Upgrading from BullMQ 5](#upgrading-from-bullmq-5-v014-and-earlier)).
 2. **Take a full backup** while the stack is still on Redis 7 ([Back up and restore everything](#back-up-and-restore-everything)). It is the only way back: Redis 8 rewrites the queue volume in a form Redis 7 can't read.
-3. **Update `.env`.** v0.1.4 had no login, and the api now refuses to start without one. Add `CONVEYOR_PASSWORD` and `CONVEYOR_AUTH_SECRET` ([First run](#first-run), step 3), and copy any new lines from `.env.example`.
+3. **Update `.env`.** v0.1.4 had no login, and the api now refuses to start without one. Add `CONVEYOR_PASSWORD` and `CONVEYOR_AUTH_SECRET` ([First run](#first-run), step 3), and copy any new lines from `.env.example`. v0.1.4 also ran the Redis queue, which is no longer the default. To keep it, add `CONVEYOR_QUEUE=redis` and `COMPOSE_PROFILES=redis`. To move to SQLite instead, empty **Jobs › On the belt** now and follow [the SQLite queue upgrade](#upgrading-to-the-release-with-the-sqlite-queue-as-the-default) at step 8.
 4. **Keep LAN access if you had it.** v0.1.4 published ports 80 and 443 on every interface; now Caddy listens on `127.0.0.1` only. To reach Conveyor from other devices again, set `CONVEYOR_BIND` ([Network exposure](#network-exposure)).
 5. **Move a custom hostname out of the `Caddyfile`.** If you replaced `localhost` in it, put that name in `CONVEYOR_DOMAIN` and run `git checkout Caddyfile`, or the next step stops on a conflict.
 6. **Get the new code:** `git pull && git submodule update --init`.
 7. **Recreate the network:** `docker compose down`. Never add `-v`, which deletes the volumes. The fixed network for Caddy's address can't be applied to the old one ([Failed logins](#failed-logins-and-the-client-address)).
-8. **Start:** `docker compose up -d --build --wait`.
+8. **Start:** `docker compose up -d --build --wait` if you kept Redis. If you're moving to SQLite, run `docker compose up -d --build` without `--wait`, then `docker compose --profile redis up -d --wait` once, then `docker compose stop redis`.
 9. **Check the one-time steps in the logs:** `docker compose logs api worker caddy-init` should show `conveyor: /data is not owned by 10001:10001, changing its owner once`, `caddy-init: <n> paths handed to 10002:10002`, and `[secrets] generated a new key` if you didn't set `CONVEYOR_SECRETS_KEY`. Back that new `./data/secrets.key` up.
 10. **Sign in** at your Conveyor address with `CONVEYOR_PASSWORD`, and check the printers and history are there.
 
@@ -558,7 +560,7 @@ Check before upgrading. This prints `1` when the queue is paused and nothing whe
 docker compose exec redis redis-cli HGET bull:conveyor-jobs:meta paused
 ```
 
-If it prints `1`, resume it from the api container. The same command works on either side of the upgrade, and a queue resumed after the upgrade gets its jobs back:
+If it prints `1`, resume it from the api container. The same command works on either side of the upgrade, as long as Redis is running: after the upgrade that means `COMPOSE_PROFILES=redis` in `.env`, or `docker compose --profile redis up -d redis` first. A queue resumed after the upgrade gets its jobs back:
 
 ```bash
 docker compose exec -w /app/packages/api api bun -e 'const { Queue } = await import("bullmq"); const { Redis } = await import("ioredis"); const connection = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null }); const q = new Queue("conveyor-jobs", { connection }); await q.resume(); console.log("paused:", await q.isPaused()); await q.close(); connection.disconnect();'
@@ -578,7 +580,7 @@ docker run --rm -v conveyor_redis_data:/data:ro -v "$PWD":/backup alpine \
   tar -C /data -czf /backup/redis_data-before-8.tgz .
 ```
 
-Then upgrade as usual (`docker compose up -d --build`). Redis 8 starts on the same volume, and queued jobs are kept.
+Then upgrade as usual (`docker compose up -d --build`). With `COMPOSE_PROFILES=redis` set, Redis 8 starts on the same volume and queued jobs are kept. On the SQLite path, Redis 8 runs only for the worker's one-time check ([the SQLite queue upgrade](#upgrading-to-the-release-with-the-sqlite-queue-as-the-default)).
 
 To go back to Redis 7, restore that backup and pin the old image. Stop the stack, empty the volume and unpack the backup:
 
@@ -630,7 +632,7 @@ certificate, add `-k` or trust its root ([HTTPS on the LAN](#https-on-the-lan-tr
 `bun run dev:api` reads the same variables from your shell. Export `CONVEYOR_PASSWORD` and `CONVEYOR_AUTH_SECRET`, or `CONVEYOR_AUTH=disabled`, before you start it. Over plain HTTP, also set `CONVEYOR_COOKIE_INSECURE=1` so the browser keeps the session cookie. Outside Compose, set these for both the api and the worker, with absolute paths, because `dev:api` and `dev:worker` each run in their own package folder and a relative path would give them separate databases and secrets keys:
 
 - `DATA_DIR` and `DB_PATH` default to `/data` and `/data/conveyor.db`, and the folder isn't created for you: `mkdir -p data`, then `DATA_DIR="$PWD/data" DB_PATH="$PWD/data/conveyor.db"` from the repo root.
-- `REDIS_URL` defaults to `redis://redis:6379`, the Compose service name; point it at your Redis, for example `redis://127.0.0.1:6379`.
+- `REDIS_URL` is needed only with `CONVEYOR_QUEUE=redis`. It defaults to `redis://redis:6379`, the Compose service name; point it at your Redis, for example `redis://127.0.0.1:6379`. On the default SQLite queue leave it unset.
 - `CONVEYOR_PROFILES_ROOT` defaults to `/profiles`; set it to `"$PWD/profiles"` so the worker finds the bundled profiles.
 - `CONVEYOR_SEED_DEMO_PRINTERS=1` gives a new database two demo printers, "Garage Klipper" and "Elegoo Neptune", pointed at `127.0.0.1`. The tests and the visual stack set it. Leave it unset outside development: without it, a new database gets no printers. It never adds printers to a database that has been opened before.
 

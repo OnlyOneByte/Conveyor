@@ -12,8 +12,10 @@ What Conveyor persists, where, and why. Two stores with a clean split of duties.
 | **`/profiles/*`** (read-only mount) | Bundled slicer profile **defaults** (Orca machine/filament/process JSON, PrusaSlicer `.ini`) | Curated by the operator, version-controlled outside the app, mounted read-only. These are the *defaults* and the reset target; a user's edits live in SQLite (below), never on this mount. |
 
 **Rule of thumb, Redis mode:** Redis is the *live* truth for an in-flight job; SQLite is
-the *durable* truth for config and finished jobs. On a terminal state the worker writes the final `Job`
-row to SQLite; the Redis `job:<id>` snapshot and `job:<id>:seq` counter expire 7 days after the job settles
+the *durable* truth for config and finished jobs. On a terminal state the final `Job` row is written to SQLite
+before the terminal status is published: by the worker for a job it ran, and by the api's queued cancel, the
+worker's hold-wait cancel or the reaper for a job no worker is running. Those three write only when the job has no
+settled row yet and publish only if their own write took effect, so the history row decides how a job ended; the Redis `job:<id>` snapshot and `job:<id>:seq` counter expire 7 days after the job settles
 (`JOB_KEY_TTL_SECONDS`), and a live job's never do.
 
 **SQLite mode** (the default, `CONVEYOR_QUEUE=sqlite`): the `jobs` row is inserted at
@@ -212,7 +214,7 @@ jobs (history pages, and counts over a time window; `dbListJobs`, and `dbCountJo
 
 | Moment | Redis | SQLite | FS |
 |---|---|---|---|
-| submit | enqueue (no snapshot until the worker publishes `generating`, or `queued` with the hold message while its printer is held) | — | — |
+| submit | enqueue (no snapshot until the worker publishes `generating`, or `queued` with a waiting message while its printer is held or busy with another job's print) | — | — |
 | generating/slicing/transferring/printing | snapshot + publish each transition | — | mkdir `/data/<id>` when the worker picks the job up; write `model.stl`, `model.gcode`, `engine.log` |
 | terminal (done/failed/canceled) | final snapshot (expires in 7 days) | **insert/append `jobs` row** | failed: everything but `engine.log` removed at settle; canceled: folder removed at settle; done and failed: what is left stays until the retention reaper removes the folder |
 | operator edits printer/profile | — | upsert | — |

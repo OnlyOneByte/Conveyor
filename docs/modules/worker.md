@@ -187,8 +187,8 @@ state would otherwise appear nowhere: not in history and not in Needs-you (#383)
   or no longer has. It is recorded `failed` at its last stage with `ORPHAN_REASON`:
   "the worker stopped before recording how this job ended; check the printer before you retry". Its request
   comes from the BullMQ job when there is one; without one the generator is `unknown` and the printer and
-  profile are empty. The same failure is published as a status, so the snapshot, the active set and any open
-  WebSocket settle too.
+  profile are empty. If that write took effect, the same failure is published as a status, so the snapshot,
+  the active set and any open WebSocket settle too.
 - **A retry that died.** When the job just recorded was a retry, its original's `retried_by` claim is released,
   so the original failure, with its real error, returns to Needs-you. The dead retry is dismissed, so Needs-you
   shows the job once. Its history row stays.
@@ -201,8 +201,10 @@ would move a job whose worker died back to `waiting` and run it again from the s
 that may already be on the bed. With 0, BullMQ marks the job `failed` on the first stall, and the reaper
 records it with `ORPHAN_REASON`, so a person checks the printer before retrying.
 
-Several workers may each run the reaper. Recording is an upsert, a second terminal publish is refused, and
-releasing a claim is conditional on its holder, so overlapping sweeps agree.
+Several workers may each run the reaper. Recording writes the row only while the job has no settled row
+(`dbRecordJob` with `unlessSettled`), and the reaper publishes, releases the retry claim and dismisses only when
+that write took effect. A second terminal publish is refused too, and releasing a claim is conditional on its
+holder, so overlapping sweeps agree.
 
 ## pipeline.ts
 

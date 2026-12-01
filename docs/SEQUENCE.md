@@ -105,7 +105,8 @@ sequenceDiagram
     else job waiting / delayed / prioritized / waiting-children
         API->>R: SET job:{id}:cancel (durable) + PUBLISH job:{id}:control
         API->>R: remove from queue
-        API->>R: publish state=canceled
+        API->>API: record canceled in SQLite unless already settled
+        API->>R: publish state=canceled (only if that write took effect)
         API-->>PWA: 200 {state: canceled}
     else job active
         API->>R: SET job:{id}:cancel (durable) + PUBLISH job:{id}:control

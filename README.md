@@ -16,7 +16,7 @@ Clone with `--recurse-submodules`, set a password and a signing secret in `.env`
 - `SPEC.md` — product spec & milestones
 - `docs/PLUGINS.md` — stage contracts (Generator / Slicer / Transport)
 - `docs/SEQUENCE.md` — a job's trip through the pipeline
-- `docs/DATA-MODEL.md` — persistence (SQLite + Redis) & storage choice
+- `docs/DATA-MODEL.md` — persistence (SQLite, optional Redis) & storage choice
 - `docs/adr/0001-plugin-isolation.md` — in-process adapters, isolated engines
 - `docs/adr/0002-dual-model-preview.md` — client procedural preview + server exact model
 
@@ -37,13 +37,12 @@ bun install
 bun run typecheck      # tsc --noEmit across the workspace
 ```
 
-For a no-engines local run (stub mode — no OpenSCAD/Orca needed), start a Redis on `127.0.0.1:6379`, then
-from the repo root:
+For a no-engines local run (stub mode — no OpenSCAD/Orca or Redis needed), from the repo root:
 
 ```bash
 mkdir -p data
 export DATA_DIR="$PWD/data" DB_PATH="$PWD/data/conveyor.db" CONVEYOR_PROFILES_ROOT="$PWD/profiles"
-export REDIS_URL=redis://127.0.0.1:6379 CONVEYOR_ENGINE_STUB=1 CONVEYOR_SEED_DEMO_PRINTERS=1
+export CONVEYOR_ENGINE_STUB=1 CONVEYOR_SEED_DEMO_PRINTERS=1
 bun run dev:worker                          # in one shell
 CONVEYOR_AUTH=disabled bun run dev:api      # in another, after the same two exports
 ```
