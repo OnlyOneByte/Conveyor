@@ -15,6 +15,7 @@ import {
   type PrintStatus,
   StageError,
 } from "@conveyor/shared";
+import { splitUserinfo } from "@conveyor/shared/address";
 import { prunePrinter } from "./printer-files.js";
 import {
   checkpoint,
@@ -113,20 +114,26 @@ async function sendAndWatch(
   return watchPrint(run, attempt, attempt.handle);
 }
 
+const withPrinterAuth = (handle: PrintHandle, printerAddress: string): PrintHandle =>
+  handle.address && splitUserinfo(printerAddress).address === handle.address
+    ? { ...handle, address: printerAddress }
+    : handle;
+
 export async function resumePrint(run: Run, handle: PrintHandle): Promise<PrintOutcome> {
   const transport = run.deps.registry.transports.get(handle.transportId);
   if (!transport) throw new ResumeFailedError(note("resumeUnknownTransport", handle.transportId));
   const printer = await run.deps.resolvePrinter(handle.printerId).catch((err: unknown) => {
     throw new ResumeFailedError(note("resumeError", messageOf(err)));
   });
-  const attempt: PrintAttempt = { transport, printer, ref: handle.ref, handle };
+  const live = withPrinterAuth(handle, printer.address);
+  const attempt: PrintAttempt = { transport, printer, ref: live.ref, handle: live };
   run.print = attempt;
   await run.deps.publish(run.opts.jobId, "printing", {
     stage: "transport",
     message: RESUMED_MESSAGE,
     timings: computeStageTimings(run.enters),
   });
-  return watchPrint(run, attempt, handle, true);
+  return watchPrint(run, attempt, live, true);
 }
 
 function pollCancelFlag(run: Run): () => void {

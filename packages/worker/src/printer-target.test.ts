@@ -87,3 +87,16 @@ test("hands the transport the address with its password, and the secrets without
   expect(target.secrets).toEqual({ apiKey: "k" });
   expect(dbGetPrinter(db, "proxied")?.address).toBe("http://10.0.0.7:7125");
 });
+
+test("a saved password holding delimiters can't move the transport to another host", () => {
+  dbUpsertPrinter(db, {
+    id: "planted",
+    transportId: "moonraker",
+    name: "planted",
+    address: "http://10.0.0.7:7125",
+    secrets: { apiKey: "k", addressAuth: "x@evil.example/" },
+  });
+  const target = resolvePrinterTarget(db, "planted");
+  expect(new URL(target.address).hostname).toBe("10.0.0.7");
+  expect(target.address).toBe("http://x%40evil.example%2F@10.0.0.7:7125");
+});

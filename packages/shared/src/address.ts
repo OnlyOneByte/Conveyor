@@ -31,10 +31,13 @@ export function splitUserinfo(address: string): { address: string; userinfo?: st
   return match[2] ? { address: stripped, userinfo: match[2] } : { address: stripped };
 }
 
+const NOT_USERINFO = /[^A-Za-z0-9\-._~!$&'()*+,;=:%]/g;
+
 export function withUserinfo(address: string, userinfo: string | undefined): string {
   if (!userinfo) return address;
+  const safe = userinfo.replace(NOT_USERINFO, (c) => encodeURIComponent(c));
   const start = address.match(AUTHORITY_START)?.[0] ?? "";
-  return `${start}${userinfo}@${address.slice(start.length)}`;
+  return `${start}${safe}@${address.slice(start.length)}`;
 }
 
 function problem(why: string): Problem {

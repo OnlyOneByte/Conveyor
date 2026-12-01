@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { splitUserinfo } from "../address.js";
 import type { PrintHandle } from "../plugins.js";
 import { appendEvent } from "./event-log.js";
 import {
@@ -74,6 +75,9 @@ export function markNotSubmitted(
   });
 }
 
+const withoutUserinfo = (handle: PrintHandle): PrintHandle =>
+  handle.address ? { ...handle, address: splitUserinfo(handle.address).address } : handle;
+
 export interface SubmittedOutputs {
   modelPath?: string;
   gcodePath?: string;
@@ -99,7 +103,7 @@ export function markSubmitted(
         )
         .run({
           ...fenceOf(lease, at),
-          $handle: JSON.stringify(handle),
+          $handle: JSON.stringify(withoutUserinfo(handle)),
           $model: outputs.modelPath ?? null,
           $gcode: outputs.gcodePath ?? null,
           $notes: outputs.notes ?? null,

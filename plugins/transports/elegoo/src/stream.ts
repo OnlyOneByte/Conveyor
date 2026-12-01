@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type PrintStatus, StageError } from "@conveyor/shared";
+import { redactAddress } from "@conveyor/shared/address";
 import { toPrintStatus } from "./print-status.js";
 import {
   buildCommand,
@@ -69,7 +70,7 @@ export async function* streamStatus(
         fail(
           new StageError(
             "transport",
-            `elegoo status from ${address}: no print status for ${idleTimeoutMs} ms`,
+            `elegoo status from ${redactAddress(address)}: no print status for ${idleTimeoutMs} ms`,
           ),
         ),
       idleTimeoutMs,
@@ -86,7 +87,7 @@ export async function* streamStatus(
         return fail(
           new StageError(
             "transport",
-            `elegoo status from ${address}: ${badFrames} unreadable frames since the last status, last: ${read.reason}`,
+            `elegoo status from ${redactAddress(address)}: ${badFrames} unreadable frames since the last status, last: ${read.reason}`,
           ),
         );
       case "frame": {
