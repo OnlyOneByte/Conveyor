@@ -26,7 +26,6 @@ export interface WorkerCheck {
 
 export interface HealthChecks {
   db: () => void;
-  redis?: () => Promise<unknown>;
   uploads: () => Promise<unknown>;
   heartbeats: () => WorkerBeat[];
   now: number;
@@ -37,14 +36,12 @@ export interface HealthReport {
   status: "ok" | "degraded" | "down";
   says: string;
   db: Check;
-  redis?: Check;
   uploads: Check;
   workers: WorkerCheck[];
 }
 
 const SAYS = {
   db: { ok: "The job database answers.", down: "The job database didn't answer." },
-  redis: { ok: "The queue answers.", down: "The queue (Redis) didn't answer." },
   uploads: {
     ok: "The uploads folder takes new files.",
     down: "The uploads folder can't take new files. It may be full or read-only.",
@@ -119,7 +116,6 @@ const canWork = ({ state, engines }: WorkerCheck) =>
 
 function headline(report: Omit<HealthReport, "status" | "says">): [HealthReport["status"], string] {
   if (report.db.state === "down") return ["down", report.db.says];
-  if (report.redis?.state === "down") return ["down", report.redis.says];
   if (!report.workers.length) return ["degraded", "No worker has checked in, so jobs won't run."];
   if (!report.workers.some(canWork))
     return ["degraded", "No running worker has a generator and a slicer, so jobs won't run."];
@@ -140,7 +136,6 @@ function headline(report: Omit<HealthReport, "status" | "says">): [HealthReport[
 
 export async function healthReport(checks: HealthChecks): Promise<HealthReport> {
   const db = await check("db", checks.db, checks.onError);
-  const redis = checks.redis ? await check("redis", checks.redis, checks.onError) : undefined;
   const uploads = await check("uploads", checks.uploads, checks.onError);
   let beats: WorkerBeat[] = [];
   if (db.state === "ok") {
@@ -152,7 +147,6 @@ export async function healthReport(checks: HealthChecks): Promise<HealthReport> 
   }
   const parts = {
     db,
-    ...(redis ? { redis } : {}),
     uploads,
     workers: beats.map((beat) => workerCheck(beat, checks.now)),
   };

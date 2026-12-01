@@ -11,7 +11,8 @@ import { registerOriginGuard } from "./origin.js";
 import { PUBLIC_ROUTE, registerAuthGuard, registerAuthRoutes } from "./routes/auth.js";
 import { registerCatalogRoutes } from "./routes/catalog.js";
 import { registerGeneratorRoutes } from "./routes/generators.js";
-import { redisPing, registerHealthRoutes } from "./routes/health.js";
+import { registerHealthRoutes } from "./routes/health.js";
+import { countLiveJobs, liveJobCounts, registerJobRoutes } from "./routes/jobs-sqlite.js";
 import { registerMetricsRoutes } from "./routes/metrics.js";
 import { registerPrinterHoldRoutes } from "./routes/printer-holds.js";
 import { uploadLimits } from "./routes/stl-check.js";
@@ -53,13 +54,10 @@ registerOriginGuard(app, hosts);
 registerAuthGuard(app);
 await registerAuthRoutes(app);
 
-registerHealthRoutes(app, redisPing(queue), undefined, uploads.dir);
+registerHealthRoutes(app, undefined, uploads.dir);
 
 await registerGeneratorRoutes(app);
 await registerUploadRoutes(app, uploads);
-const { registerJobRoutes, countLiveJobs, liveJobCounts } = await import(
-  queue === "sqlite" ? "./routes/jobs-sqlite.js" : "./routes/jobs.js"
-);
 await registerCatalogRoutes(app, countLiveJobs);
 await registerPrinterHoldRoutes(app);
 await registerJobRoutes(app);

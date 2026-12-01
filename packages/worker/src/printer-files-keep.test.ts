@@ -3,14 +3,37 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { filesToPrune, type PrintStatus, type Stage, StageError } from "@conveyor/shared";
-import { dbGetJob, dbRecordJob, openDb, queuedCancelRecord } from "@conveyor/shared/db";
+import {
+  filesToPrune,
+  type JobRequest,
+  type PrintStatus,
+  type Stage,
+  StageError,
+} from "@conveyor/shared";
+import {
+  dbGetJob,
+  dbRecordJob,
+  openDb,
+  queuedCancelRecord,
+  type SettledJob,
+} from "@conveyor/shared/db";
 import { enqueueJob, requestCancel } from "@conveyor/shared/queue";
 import { type HarnessOptions, harness } from "../test/helpers/pipeline-harness";
-import { settledJob } from "./index";
 import { filesToKeep } from "./printer-files";
-import { createRedisReaper } from "./redis-reaper";
-import type { PipelineDeps } from "./run";
+import { importRedisQueue } from "./redis-import";
+import type { PipelineDeps, TerminalRecord } from "./run";
+
+const settledJob = (id: string, req: JobRequest, extra: TerminalRecord): SettledJob => ({
+  id,
+  generatorId: req.generator.id,
+  params: req.generator.params,
+  printerId: req.printerId,
+  profileId: req.profileId,
+  state: extra.state,
+  stage: extra.stage ?? null,
+  error: extra.stage && extra.reason ? { stage: extra.stage, reason: extra.reason } : undefined,
+  timings: extra.timings,
+});
 
 async function* failsMidPrint(): AsyncIterable<PrintStatus> {
   yield { state: "printing", progress: 0.2 };
@@ -97,7 +120,7 @@ describe("filesToKeep", () => {
   const canceledRow = (db: Database) =>
     db.query("SELECT state, stage, printer_id FROM jobs WHERE id = 'queued-cancel'").get();
 
-  test("a job canceled while queued in Redis mode takes no keep slot", async () => {
+  test("a job canceled while queued in the Redis queue, as moved to SQLite, takes no keep slot", async () => {
     const db = dbWith([]);
     await settle(db, "printed", 1);
     dbRecordJob(db, queuedCancelRecord("queued-cancel", queuedRequest));
@@ -130,15 +153,11 @@ describe("filesToKeep", () => {
       printerId: "p1",
       profileId: "orca/klipper-pla-0.2",
     };
-    await createRedisReaper({
-      db: () => db,
-      activeIds: async () => ["orphan"],
-      snapshot: async () => undefined,
-      queued: async () => ({ state: "failed", data: orphan }),
-      publish: async () => undefined,
-      now: () => 2,
-      log: () => {},
-    }).sweep();
+    importRedisQueue(
+      db,
+      [{ id: "orphan", state: "gone", data: orphan, timestamp: 2, canceled: false }],
+      2,
+    );
     db.run("UPDATE jobs SET updated_at = 2 WHERE id = 'orphan'");
     expect(db.query("SELECT state, stage, printer_id FROM jobs WHERE id = 'orphan'").get()).toEqual(
       {

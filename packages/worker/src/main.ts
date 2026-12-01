@@ -6,13 +6,14 @@ import { uploadSettings } from "@conveyor/shared/uploads";
 import { startHeartbeat } from "./heartbeat.js";
 import { logger } from "./logger.js";
 import { workerConcurrency } from "./mode.js";
+import { moveRedisQueue } from "./redis-import.js";
 import {
   sqliteFinishedBefore,
   sqliteLive,
   sqliteRetentionState,
   startRetention,
 } from "./retention.js";
-import { strandedJobs } from "./stranded.js";
+import { startSqliteWorker } from "./sqlite.js";
 
 export interface StartedWorker {
   mode: string;
@@ -40,10 +41,13 @@ export async function startWorker(env: Record<string, string | undefined>): Prom
     logger.warn(
       "MOONRAKER_API_KEY is no longer read; save the key on each Moonraker printer in Settings instead",
     );
-  const stranded = await strandedJobs(mode, db, env, (message) => logger.warn(message));
-  if (stranded) {
+  const refused = await moveRedisQueue(db, env, {
+    info: (message) => logger.info({ component: "redis import" }, message),
+    warn: (message) => logger.warn({ component: "redis import" }, message),
+  });
+  if (refused) {
     db.close();
-    throw new Error(stranded);
+    throw new Error(refused);
   }
   const dirs = {
     dataDir: env.DATA_DIR ?? "/data",
@@ -52,27 +56,14 @@ export async function startWorker(env: Record<string, string | undefined>): Prom
     state: sqliteRetentionState(db),
     log: (line: string) => logger.info({ component: "retention" }, line),
   };
-  const concurrency = mode === "sqlite" ? workerConcurrency(env) : 0;
+  const concurrency = workerConcurrency(env);
   logger.info(`conveyor worker queue: ${mode}`);
   const stopHeartbeat = startHeartbeat(db, env, (message) =>
     logger.error({ component: "heartbeat" }, message),
   );
-  if (mode === "sqlite") {
-    const { startSqliteWorker } = await import("./sqlite.js");
-    const worker = startSqliteWorker(env, concurrency);
-    const stopRetention = startRetention(env, { ...dirs, live: async () => sqliteLive(db) });
-    logger.info("conveyor worker ready");
-    return {
-      mode,
-      stop: () => {
-        stopRetention();
-        return stopAfter(stopHeartbeat, worker);
-      },
-    };
-  }
-  const { startRedisWorker } = await import("./index.js");
-  const worker = startRedisWorker(env);
-  const stopRetention = startRetention(env, { ...dirs, live: worker.live });
+  const worker = startSqliteWorker(env, concurrency);
+  const stopRetention = startRetention(env, { ...dirs, live: async () => sqliteLive(db) });
+  logger.info("conveyor worker ready");
   return {
     mode,
     stop: () => {

@@ -49,22 +49,10 @@ describe("healthReport", () => {
     });
   });
 
-  test("redis is reported only when the queue uses it", async () => {
-    expect((await healthReport(checks())).redis).toBeUndefined();
-    const report = await healthReport(checks({ redis: async () => "PONG" }));
-    expect(report.redis).toEqual({ state: "ok", says: "The queue answers." });
-  });
-
-  test.each([
-    ["the database", { db: fail("SQLITE_CANTOPEN") }, "The job database didn't answer."],
-    [
-      "redis",
-      { redis: () => Promise.reject(new Error("ECONNREFUSED")) },
-      "The queue (Redis) didn't answer.",
-    ],
-  ])("down when %s doesn't answer, and says so", async (_name, over, says) => {
-    const report = await healthReport(checks(over));
-    expect(report).toMatchObject({ status: "down", says });
+  test("down when the database doesn't answer, and says so", async () => {
+    const report = await healthReport(checks({ db: fail("SQLITE_CANTOPEN") }));
+    expect(report).toMatchObject({ status: "down", says: "The job database didn't answer." });
+    expect(report).not.toHaveProperty("redis");
   });
 
   test("degraded when the uploads folder can't take a file", async () => {
@@ -159,13 +147,12 @@ describe("healthReport", () => {
     const report = await healthReport(
       checks({
         db: fail("unable to open /data/conveyor.db"),
-        redis: () => Promise.reject(new Error("redis://:hunter2@redis:6379 refused")),
         uploads: () => Promise.reject(new Error("EACCES /data/uploads/.health-1")),
         onError: (check) => logged.push(check),
       }),
     );
-    expect(logged).toEqual(["db", "redis", "uploads"]);
-    expect(JSON.stringify(report)).not.toMatch(/hunter2|conveyor\.db|refused|EACCES/);
+    expect(logged).toEqual(["db", "uploads"]);
+    expect(JSON.stringify(report)).not.toMatch(/conveyor\.db|EACCES/);
     expect(report.workers).toEqual([]);
   });
 });

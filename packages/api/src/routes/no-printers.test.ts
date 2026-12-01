@@ -1,24 +1,16 @@
-import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbDeletePrinter, dbListPrinters, openDb } from "@conveyor/shared/db";
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterClosing } from "../../test/helpers/close-app.ts";
-import { closeQueue } from "../../test/helpers/close-queue.ts";
-import { connection, jobQueue, redis } from "../queue.js";
 import { registerCatalogRoutes } from "./catalog.js";
-import { registerJobRoutes } from "./jobs.js";
-import { countLiveJobs as countSqliteLiveJobs } from "./jobs-sqlite.js";
-
-connection.disconnect();
-redis.disconnect();
+import { countLiveJobs as countSqliteLiveJobs, registerJobRoutes } from "./jobs-sqlite.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-api-"));
 const dbPath = join(dir, "conveyor.db");
 const previousDbPath = process.env.DB_PATH;
-const add = spyOn(jobQueue, "add");
-spyOn(redis, "smembers").mockResolvedValue([]);
 let app: FastifyInstance;
 let base: string;
 
@@ -38,17 +30,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  try {
-    await afterClosing(app, async () => {
-      mock.restore();
-      openDb(dbPath).close();
-      if (previousDbPath === undefined) delete process.env.DB_PATH;
-      else process.env.DB_PATH = previousDbPath;
-      rmSync(dir, { recursive: true, force: true });
-    });
-  } finally {
-    await closeQueue(process.env.REDIS_URL);
-  }
+  await afterClosing(app, async () => {
+    openDb(dbPath).close();
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("API with zero printers", () => {
@@ -82,6 +69,6 @@ describe("API with zero printers", () => {
     });
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ error: expect.stringContaining("klipper-garage") });
-    expect(add).not.toHaveBeenCalled();
+    expect(openDb(dbPath).query("SELECT count(*) AS n FROM jobs").get()).toEqual({ n: 0 });
   });
 });

@@ -40,7 +40,7 @@ describe("pause", () => {
 });
 
 describe("a cancel during a wait lands at once, not after a full interval", () => {
-  test("the Redis printer-lock wait", async () => {
+  test("the printer-lock wait", async () => {
     const lock = printerLock(memoryLocks(), { held: () => null, log: () => {}, pollMs: LONG_MS });
     const first = await lock.acquire("p1", new AbortController().signal);
     const cancel = new AbortController();

@@ -11,24 +11,6 @@ export interface LockStore {
   release(key: string, token: string): Promise<void>;
 }
 
-interface RedisCommands {
-  set(key: string, value: string, px: "PX", ttl: number, nx: "NX"): Promise<string | null>;
-  eval(script: string, keys: number, ...args: (string | number)[]): Promise<unknown>;
-}
-
-const RENEW = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("pexpire", KEYS[1], ARGV[2]) end return 0`;
-const RELEASE = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) end return 0`;
-
-export function redisLockStore(redis: RedisCommands): LockStore {
-  return {
-    claim: async (key, token, ttlMs) => (await redis.set(key, token, "PX", ttlMs, "NX")) === "OK",
-    renew: async (key, token, ttlMs) => (await redis.eval(RENEW, 1, key, token, ttlMs)) === 1,
-    release: async (key, token) => {
-      await redis.eval(RELEASE, 1, key, token);
-    },
-  };
-}
-
 export interface HeldPrinter {
   confirm(): Promise<void>;
   release(): Promise<void>;
@@ -50,11 +32,6 @@ export interface PrinterLockOptions {
 }
 
 export const printerLockKey = (printerId: string) => `printer:${printerId}:lock`;
-
-export const printerBusy =
-  (redis: { exists(key: string): Promise<number> }) =>
-  async (printerId: string): Promise<boolean> =>
-    (await redis.exists(printerLockKey(printerId))) === 1;
 
 export const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {

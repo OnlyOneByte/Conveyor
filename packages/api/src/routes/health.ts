@@ -6,23 +6,6 @@ import { dbReadWorkerHeartbeats, openDb } from "@conveyor/shared/db";
 import { uploadSettings } from "@conveyor/shared/uploads";
 import type { FastifyInstance } from "fastify";
 import { healthReport } from "../health.js";
-import { withinDeadline } from "../queue-reach.js";
-
-interface QueueRedis {
-  redis: { ping(): Promise<unknown> };
-  QUEUE_DEADLINE_MS: number;
-}
-
-export const redisPing = (
-  queue: string,
-  load: () => Promise<QueueRedis> = () => import("../queue.js"),
-): (() => Promise<unknown>) | undefined =>
-  queue === "redis"
-    ? async () => {
-        const { redis, QUEUE_DEADLINE_MS } = await load();
-        return withinDeadline(redis.ping(), QUEUE_DEADLINE_MS);
-      }
-    : undefined;
 
 export const PROBE_LEFTOVER_MS = 60_000;
 
@@ -50,7 +33,6 @@ export async function uploadsWritable(dir: string, now: number = Date.now()): Pr
 
 export function registerHealthRoutes(
   app: FastifyInstance,
-  redis?: () => Promise<unknown>,
   db: () => Database = () => openDb(),
   uploadsDir: string = uploadSettings(process.env).dir,
 ): void {
@@ -58,7 +40,6 @@ export function registerHealthRoutes(
     const now = Date.now();
     const report = await healthReport({
       db: () => db().query("SELECT 1").get(),
-      redis,
       uploads: () => uploadsWritable(uploadsDir),
       heartbeats: () => dbReadWorkerHeartbeats(db(), now),
       now,

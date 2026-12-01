@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { authStatusSchema } from "@conveyor/shared/auth-status";
 import { inheritedEnv } from "../../../shared/test/helpers/env.ts";
-import { job, jobRows, login } from "../../test/helpers/booted-api.ts";
+import { login } from "../../test/helpers/booted-api.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-api-guard-"));
 const api = Bun.spawn([process.execPath, join(import.meta.dir, "..", "index.ts")], {
@@ -18,8 +18,6 @@ const api = Bun.spawn([process.execPath, join(import.meta.dir, "..", "index.ts")
     PORT: "0",
     DB_PATH: join(dir, "conveyor.db"),
     DATA_DIR: dir,
-    REDIS_URL: "redis://127.0.0.1:1",
-    CONVEYOR_QUEUE: "redis",
   },
   stdout: "pipe",
   stderr: "ignore",
@@ -63,17 +61,6 @@ const send = (method: string, path: string) =>
   });
 
 describe("the global auth guard on a booted api", () => {
-  test("serves the Redis job routes with CONVEYOR_QUEUE=redis, so a submitted job lands no sqlite row", async () => {
-    const cookie = await login(base, "guard-test-password");
-    await fetch(`${base}/jobs`, {
-      method: "POST",
-      headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify(job),
-      signal: AbortSignal.timeout(500),
-    }).catch(() => undefined);
-    expect(jobRows(dir)).toBe(0);
-  });
-
   test.each([
     ["POST", "/catalog/printers/p1/release"],
     ["POST", "/jobs"],
@@ -100,8 +87,8 @@ describe("the global auth guard on a booted api", () => {
   test("serves /metrics once signed in, reaching the route behind the guard", async () => {
     const cookie = await login(base, "guard-test-password");
     const res = await fetch(`${base}/metrics`, { headers: { cookie } });
-    expect(res.status).toBe(503);
-    expect(await res.json()).toEqual({ error: "the job queue is unreachable" });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("conveyor_jobs_live");
   });
 
   test("opens only the routes that opt in, not paths that merely look like them", async () => {
