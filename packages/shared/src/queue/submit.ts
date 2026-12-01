@@ -77,6 +77,7 @@ export function markNotSubmitted(
 export interface SubmittedOutputs {
   modelPath?: string;
   gcodePath?: string;
+  notes?: string;
 }
 
 export function markSubmitted(
@@ -91,7 +92,8 @@ export function markSubmitted(
       const { changes } = db
         .query(
           `UPDATE jobs SET submitted_at = $now, print_handle_json = $handle, updated_at = $now,
-              model_path = COALESCE($model, model_path), gcode_path = COALESCE($gcode, gcode_path)
+              model_path = COALESCE($model, model_path), gcode_path = COALESCE($gcode, gcode_path),
+              notes = COALESCE($notes, notes)
             WHERE ${FENCE} AND state = 'transferring'
               AND submit_started_at IS NOT NULL AND submitted_at IS NULL`,
         )
@@ -100,6 +102,7 @@ export function markSubmitted(
           $handle: JSON.stringify(handle),
           $model: outputs.modelPath ?? null,
           $gcode: outputs.gcodePath ?? null,
+          $notes: outputs.notes ?? null,
         });
       return changes === 1;
     }),

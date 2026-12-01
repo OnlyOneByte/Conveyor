@@ -179,13 +179,18 @@ test("shared styles, tooling, other packages and deleted files capture everythin
     expect(pick(changed).all).toBe(true);
 });
 
-test("a selection reads each source file once, however many scenes reach it", () => {
+test("each selection reads each source file once, however many scenes reach it", () => {
   const reads = spyOn(fs, "readFileSync");
-  try {
+  const readBy = () => {
+    reads.mockClear();
     pick("packages/web/src/routes/settings/+page.svelte");
-    const files = reads.mock.calls.map(([file]) => String(file));
-    expect(files.length).toBeGreaterThan(0);
-    expect(files.length).toBe(new Set(files).size);
+    return reads.mock.calls.map(([file]) => String(file));
+  };
+  try {
+    const first = readBy();
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.length).toBe(new Set(first).size);
+    expect(readBy().sort()).toEqual([...first].sort());
   } finally {
     reads.mockRestore();
   }

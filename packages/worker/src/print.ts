@@ -7,6 +7,7 @@ import {
   NOTE,
   type Note,
   note,
+  notesText,
   noteText,
   type PrintHandle,
   PrintMayHaveStartedError,
@@ -105,6 +106,7 @@ async function sendAndWatch(
   await queue?.markSubmitted(attempt.handle, {
     modelPath: run.modelPath,
     gcodePath: run.gcodePath,
+    notes: notesText(run.notes),
   });
   await checkpoint(run);
   run.state = "printing";

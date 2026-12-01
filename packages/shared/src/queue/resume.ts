@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import type { StageTiming } from "../job.js";
+import { type NoteText, storedNotes } from "../job-notes.js";
 import type { PrintHandle } from "../plugins.js";
 import { appendEvent } from "./event-log.js";
 import { holdPrinter } from "./hold.js";
@@ -32,6 +33,7 @@ export interface ResumeState {
   handle: PrintHandle;
   modelPath?: string;
   gcodePath?: string;
+  notes?: NoteText;
   timings?: StageTiming[];
 }
 
@@ -39,6 +41,7 @@ interface ResumeRow {
   print_handle_json: string | null;
   model_path: string | null;
   gcode_path: string | null;
+  notes: string | null;
 }
 
 export function readResumeState(
@@ -48,7 +51,7 @@ export function readResumeState(
 ): ResumeState | null {
   const row = db
     .query<ResumeRow, Record<string, string | number>>(
-      `SELECT print_handle_json, model_path, gcode_path FROM jobs WHERE ${FENCE} AND ${ON_PRINTER}`,
+      `SELECT print_handle_json, model_path, gcode_path, notes FROM jobs WHERE ${FENCE} AND ${ON_PRINTER}`,
     )
     .get(fenceOf(lease, timing.now()));
   if (!row?.print_handle_json) return null;
@@ -58,6 +61,7 @@ export function readResumeState(
     handle: parsed.data,
     modelPath: row.model_path ?? undefined,
     gcodePath: row.gcode_path ?? undefined,
+    notes: storedNotes(row.notes),
     timings: readSnapshot(db, lease.jobId)?.snapshot.timings,
   };
 }

@@ -138,6 +138,7 @@ async function runResumed(run: Run): Promise<TerminalState> {
     if (!resumed) throw new ResumeFailedError(note("resumeNoHandle"));
     run.modelPath = resumed.modelPath;
     run.gcodePath = resumed.gcodePath;
+    run.priorNotes = resumed.notes;
     await noteFilament(run, resumed.gcodePath);
     run.enters = (resumed.timings ?? []).map((t) => ({ stage: t.stage, at: t.enteredAt }));
     outcome = await resumePrint(run, resumed.handle);
