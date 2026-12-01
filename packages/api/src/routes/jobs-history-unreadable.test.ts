@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbRecordJob, openDb } from "@conveyor/shared/db";
 import { z } from "zod";
-import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
 import { type BootedApi, bootApi } from "../../test/helpers/booted-api.ts";
 
 const modes: { name: string; skip: boolean; env: Record<string, string> }[] = [
@@ -97,5 +96,3 @@ for (const mode of modes) {
     },
   );
 }
-
-dropsItsRedisKeys();

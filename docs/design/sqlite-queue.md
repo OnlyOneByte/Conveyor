@@ -1,11 +1,12 @@
 # Design: a job queue in SQLite
 
 Status: accepted, in progress. [ADR 0004](../adr/0004-sqlite-job-queue.md) records the decision. PRs 1 to 7 of
-the [breakdown](#breakdown-into-prs) have landed (#125 to #146), and since #19 the SQLite queue is the default:
-`CONVEYOR_QUEUE` defaults to `sqlite`, the unstable flag is gone, and Redis is opt-in. The importer (PR 8) is not
-built: the worker refuses to start while the other queue still holds jobs instead. Removing Redis (the rest of
-PR 9) and one process (PR 10) are not started. [Implementation deviations](#implementation-deviations) lists where the code differs from
-this page.
+the [breakdown](#breakdown-into-prs) have landed (#125 to #146), #19 made the SQLite queue the default, and PR 9
+is done: the Redis queue is retired and SQLite is the only job queue. The importer (PR 8) is built as the
+one-time `packages/worker/src/redis-import.ts`, which moves an old install's Redis queue to SQLite in one
+transaction at the worker's first start (see [As built](#as-built-the-one-time-move)). It and the `redis`
+Compose service stay for this release and the next. One process (PR 10) is not started.
+[Implementation deviations](#implementation-deviations) lists where the code differs from this page.
 
 Fixes [#5](https://github.com/OnlyOneByte/Conveyor/issues/5). Follows the queue sketch in the stack proposal
 ("Queue design (Option A)").
@@ -515,7 +516,8 @@ SELECT seq, event FROM job_events WHERE job_id = ? AND seq > ? ORDER BY seq LIMI
 | Phase | Processes | Compose services |
 |---|---|---|
 | Before #19 | api, worker, redis | caddy, web, api, worker, redis |
-| Now, until PR 9 removes Redis | api and worker share `/data/conveyor.db` | caddy, web, api, worker; `redis` only with the `redis` profile (`CONVEYOR_QUEUE=redis`) |
+| #19 until PR 9 | api and worker share `/data/conveyor.db`; Redis opt-in with `CONVEYOR_QUEUE=redis` | caddy, web, api, worker; `redis` only with the `redis` profile |
+| Now (PR 9 done) | api and worker share `/data/conveyor.db`; SQLite is the only queue | caddy, web, api, worker; `redis` only with the `redis` profile, started once by an install that ran Redis so the worker can move its queue on first start |
 | Last PR | `conveyor serve` runs the api and an in-process worker; `conveyor work` runs a worker alone | caddy, web, conveyor |
 | UI rewrite (separate) | the app serves the SPA too | conveyor, plus optional caddy |
 
@@ -535,8 +537,9 @@ selected mode at startup.
   `sqlite` worker with a `redis` api never sees a job, and the reverse never runs one.
 - Until PR 7 merges, `sqlite` is undocumented, and the worker refuses to start in that mode unless
   `CONVEYOR_QUEUE_UNSTABLE=1` is also set. Only tests and the developers of PRs 5 to 7 set it.
-- The guard outlived PR 7, until #19 made `sqlite` the default and removed it. Deleting the Redis path and
-  `CONVEYOR_QUEUE` itself is the rest of PR 9.
+- The guard outlived PR 7, until #19 made `sqlite` the default and removed it. PR 9 deleted the Redis path.
+  `CONVEYOR_QUEUE` stays only to refuse `redis`: the api and the worker exit 1 at boot with a message that
+  says to remove it from `.env`, and any value other than `sqlite` is refused too.
 
 ### Migrating from Redis
 
@@ -567,6 +570,36 @@ When neither refusal applies:
 The importer is idempotent (`INSERT ... ON CONFLICT(id) DO NOTHING`), prints one line per job, and exits
 non-zero when Redis is unreachable. It is deleted one release after PR 9.
 
+### As built: the one-time move
+
+The importer above was not built as a command. With PR 9 the worker moves the Redis queue itself, in
+`redis-import.ts`, from `startWorker` and before it claims anything:
+
+- **When:** never again once `meta.redis_imported_at` is set. Otherwise the worker checks whether the install
+  ran Redis: `meta.queue_mode = redis`, or settled `jobs` rows with no `job_events`, or no events at all plus a
+  worker heartbeat or retention start in `meta`.
+- **Reading:** read-only, through `REDIS_URL`, with `REDIS_CHECK_MS` (3 s) to connect: every BullMQ job of
+  `conveyor-jobs` in `waiting`, `prioritized`, `delayed`, `waiting-children` and `active`, each job's
+  `job:<id>` snapshot and `job:<id>:cancel` key, and the ids in `jobs:active` that BullMQ no longer has.
+- **Writing:** one immediate SQLite transaction, oldest `job.timestamp` first, skipping an id that already has
+  a `jobs` row. A waiting, prioritized, paused or delayed job becomes `queued` with its own timestamp as
+  `created_at`, so per-printer order is kept; with its cancel key set it becomes `canceled`. An `active` job,
+  or an id only in `jobs:active`, becomes `failed` with "the worker stopped before recording how this job
+  ended; check the printer before you retry", and holds its printer when its snapshot reached `transferring`
+  or `printing`. A request that can't be parsed becomes `failed`. The same transaction sets
+  `meta.redis_imported_at` (the time and the counts) and `meta.queue_mode = sqlite`, and the worker logs one
+  line with the counts.
+- **Refusals:** an install that ran Redis with `REDIS_URL` unset, or Redis unreachable, makes the worker exit 1
+  and says to start Redis once (`docker compose --profile redis up -d redis`). Nothing is half-moved. An
+  install that never ran Redis moves whatever a reachable Redis holds, logs one warning when Redis can't be
+  reached, and records `redis_imported_at` either way, so it never looks again.
+
+It differs from the plan in two ways. It doesn't refuse in-flight jobs: the old worker was stopped for the
+upgrade, so an `active` job can't still be running, and failing it with a hold is the same answer the reaper
+gives for an unknown outcome. And it runs in the worker rather than by hand, so an operator can't skip it. Redis
+itself is left untouched. The operator steps are in
+[self-hosting.md](../self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue).
+
 ### Test plan
 
 All queue tests use a temporary SQLite file (WAL needs a file, not `:memory:`) and an injected clock and id
@@ -593,8 +626,8 @@ step of every scenario.
 | Durability | The intent and marker writes run with `synchronous = FULL`, and other writes with `NORMAL` (checked through `PRAGMA synchronous` on the connection inside each write); a `FULL` transaction that throws leaves the connection back at `NORMAL` |
 | Events and tail | `seq` increases; a status write injected between snapshot and cursor (through a hook in the test) is delivered exactly once; the poll backs off after 5 s idle; retention removes only events of jobs terminal for over 7 days |
 | Api | `GET /jobs/:id`, `/jobs/active`, `/jobs-history`, the WebSocket and the hold release against a listener on `127.0.0.1:0` |
-| Importer | Refuses with a live BullMQ worker, a lock key, an `active` job, or a `transferring` or `printing` snapshot, and writes nothing; otherwise imports each row of its table; a second run changes nothing |
-| Switch | `CONVEYOR_QUEUE` defaults to `sqlite`; compose passes one value to both services and starts `redis` only with its profile; the worker refuses to start while the other queue holds jobs, and in `sqlite` mode an install that ran Redis must reach it first |
+| Importer | Refuses with a live BullMQ worker, a lock key, an `active` job, or a `transferring` or `printing` snapshot, and writes nothing; otherwise imports each row of its table; a second run changes nothing. As built (`redis-import.test.ts` against a real Redis on db 13, and `redis-import-refusal.test.ts` with no Redis): each row of the [one-time move](#as-built-the-one-time-move), the refusals, and that a second start reads nothing |
+| Switch | `CONVEYOR_QUEUE` defaults to `sqlite`; compose passes one value to both services and starts `redis` only with its profile. As built: `CONVEYOR_QUEUE=redis`, or any value but `sqlite`, stops the api and the worker at boot |
 | End to end | Compose in stub mode (`CONVEYOR_ENGINE_STUB=1`) with no `redis` service runs a job to `done`; `docker compose config` lists no `redis` |
 
 Every new test is proven to bite: the PR reverts the line it covers and shows the test fail, as AGENTS.md §7
@@ -614,8 +647,8 @@ what prove #5 is fixed.
 | 5 | `feat(worker): run jobs from the sqlite queue behind a flag` | Worker loop: claim with the engine-only `WORKER_CONCURRENCY` count, the run timer (cancel every 1 s, renew every 10 s), status through the queue, settle through the queue, behind `CONVEYOR_QUEUE=sqlite` plus `CONVEYOR_QUEUE_UNSTABLE=1` | ~370 |
 | 6 | `fix(worker): never resubmit after a restart` | Slot, intent, marker, resume, holds on an unknown outcome and on a failed stop after the intent, `SIGTERM`, `stop_grace_period`. The #5 crash, resume failure, two-printer and shutdown tests. Closes #5 | ~400 |
 | 7 | `feat(api): serve jobs from the sqlite queue` | Enqueue, snapshot, active, history filter, cancel, the WebSocket tail and `POST /catalog/printers/:id/release`, behind the flag; removes the unstable guard and documents the flag. Api and switch tests | ~390 |
-| 8 | `feat(worker): import queued jobs from redis` | The importer with both refusals, its tests, and the upgrade runbook in `self-hosting.md` | ~300 |
-| 9 | `refactor(infra): make the sqlite queue the only queue and remove redis` | Default to SQLite and remove the flag; delete `bullmq`, `ioredis`, `StatusBus`, the Lua script and the Redis keys; drop `redis` from compose; update `DATA-MODEL.md`, `SEQUENCE.md` and the module pages. Mostly deletions | ~250 added |
+| 8 | `feat(worker): import queued jobs from redis` | The importer with both refusals, its tests, and the upgrade runbook in `self-hosting.md`. Built with PR 9 as the one-time `redis-import.ts` | ~300 |
+| 9 | `refactor(infra): make the sqlite queue the only queue and remove redis` (done) | Default to SQLite and remove the flag; delete `bullmq`, `ioredis`, `StatusBus`, the Lua script and the Redis keys; drop `redis` from compose; update `DATA-MODEL.md`, `SEQUENCE.md` and the module pages. Mostly deletions | ~250 added |
 | 10 | `feat(infra): run the api and worker in one process` | `conveyor serve` and `conveyor work`, the in-process `EventTarget` fast path, compose down to caddy, web and conveyor | ~350 |
 
 Order: 1, then 2, 3 and 4 in any order; 5 needs 2 and 3; 6 needs 4 and 5; 7 needs 3 and 4 and can be reviewed
@@ -633,7 +666,8 @@ it is.
 | Holds are set in three cases ([Printer holds](#printer-holds)) | Also when a terminal status write lands inside the upload window (`UPLOAD_SETTLE_REASON`), and when `submit()` throws `PrintMayHaveStartedError` |
 | The reaper runs on every worker's claim tick | It runs at start and then every `reapMs` (10 s) |
 | PR 7 removes the `CONVEYOR_QUEUE_UNSTABLE` guard | The guard stayed until #19 made `sqlite` the default ([Switching between the two stacks](#switching-between-the-two-stacks)) |
-| PR 8 imports queued Redis jobs | No importer: the worker refuses to start while the other queue still holds jobs, and says how to drain it ([self-hosting.md](../self-hosting.md#switching-the-job-queue)) |
+| PR 8 imports queued Redis jobs with a one-shot command that refuses in-flight jobs | Until PR 9 there was no importer: the worker refused to start while the other queue still held jobs. PR 9 built it as the worker's one-time move at first start, which fails in-flight jobs and holds their printers instead of refusing ([As built](#as-built-the-one-time-move)) |
+| PR 9 drops `redis` from compose | The `redis` service stays under its profile, and the worker keeps `REDIS_URL`, `bullmq` and `ioredis`, for this release and the next, only for the one-time move |
 
 ## Risks
 
@@ -669,6 +703,6 @@ it is.
 | Per-printer lock across the whole run | Simpler, but a job could not even start slicing until the previous multi-hour print ended |
 | A new `waiting_printer` job state | Clearer in the UI, but it changes the shared `JobState` union for what a message already says (see [Printer slot](#printer-slot)) |
 | Probing the printer to auto-release a hold | A printer about to start the job we sent looks idle, so a probe cannot tell the safe case from the dangerous one |
-| Importing in-flight prints with a printer hold | See [Migrating from Redis](#migrating-from-redis): with no stored handle it always ends in a manual release |
+| Importing in-flight prints with a printer hold | See [Migrating from Redis](#migrating-from-redis): with no stored handle it always ends in a manual release. The [one-time move](#as-built-the-one-time-move) does it anyway, failing the job rather than resuming it, because the worker was stopped for the upgrade |
 | SQLite `update_hook` to push events across processes | It only fires in the connection that wrote, so it cannot reach the api process; polling is needed there anyway |
 | Postgres with `LISTEN`/`NOTIFY` and `SKIP LOCKED` | Adds a container, which is the opposite of the goal |

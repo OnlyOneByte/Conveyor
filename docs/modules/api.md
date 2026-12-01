@@ -31,14 +31,22 @@ Everything else needs a valid session, including a path no route matches and any
 that does not opt in. A 401 for an upload body (multipart, chunked, or over 1 MiB) carries
 `Connection: close`, and the api closes the socket once it is sent, so an unauthenticated client can't keep
 trickling one (`routes/close-after.ts`). A 401 for a small JSON body keeps the connection for reuse.
-`routes/auth-guard.test.ts` boots the real `index.ts` in `CONVEYOR_QUEUE=redis` mode with auth on and checks that every mutating route
-answers `401` without a session. `routes/auth-guard-sqlite.test.ts` does the same in the default `sqlite`
-mode for every job route, the WebSocket upgrade and the history routes.
+`routes/auth-guard.test.ts` boots the real `index.ts` with auth on and checks that every mutating route
+answers `401` without a session. `routes/auth-guard-sqlite.test.ts` does the same for every job route, the
+WebSocket upgrade and the history routes.
 
-The job routes depend on the queue. `index.ts` reads `CONVEYOR_QUEUE` through `queueMode` from
-`@conveyor/shared`, exits with code 1 on a bad value, and imports `routes/jobs.ts` (Redis) or
-`routes/jobs-sqlite.ts` (SQLite). Both register the same paths. The import is dynamic, so in `sqlite` mode
-`queue.ts` is never loaded and the api opens no Redis connection.
+SQLite is the only job queue, and `index.ts` always registers `routes/jobs-sqlite.ts`. It still reads
+`CONVEYOR_QUEUE` through `queueMode` from `@conveyor/shared` ([shared.md](shared.md#queue-modets)) and exits
+with code 1 on any value but `sqlite` or unset. `CONVEYOR_QUEUE=redis` refuses to start with:
+
+> CONVEYOR_QUEUE=redis is no longer supported: the Redis queue was retired, and SQLite is the only job queue. Remove CONVEYOR_QUEUE from .env, and COMPOSE_PROFILES=redis once the worker has started: on its first start the worker moves the Redis queue's jobs to SQLite (docs/self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue)
+
+`queue-retired-boot.test.ts` boots `index.ts` with it and checks the exit and the message. The api opens no
+Redis connection and has no `bullmq` or `ioredis` dependency; moving an old Redis queue's jobs is the worker's
+job ([worker.md](worker.md#redis-importts)).
+
+`registerErrorReplies` (`error-replies.ts`), registered before any route, turns every 5xx into
+`500 { "error": "internal error" }` and logs the error, which is never sent. A 4xx keeps Fastify's own reply.
 
 ### Stopping (`shutdown.ts`)
 
@@ -54,9 +62,9 @@ server's `1001` as `1000`, which a client would read as `job finished`. `shutdow
 `index.ts` and checks SIGTERM exits `0` within 2 s, both with a browser-style job socket (which gets `1012`)
 and with a raw upgraded socket that never answers.
 
-## Job status stream (both queues)
+## Job status stream
 
-`GET /jobs/:id/ws` behaves the same on both queues: the job's current snapshot is the first frame, every
+`GET /jobs/:id/ws` sends the job's current snapshot as the first frame; every
 later event follows once and in order, and the server closes the socket with a code from `JOB_STREAM_CLOSE`
 (`@conveyor/shared`):
 
@@ -65,37 +73,18 @@ later event follows once and in order, and the server closes the socket with a c
 | `1000` | `job finished` | after the frame of a terminal event, including a job that had already finished when the socket opened |
 | `4404` | `unknown job` | no such job; no frame is sent |
 | `4401` | `session ended` | the session the socket was opened with logged out or expired |
-| `1011` | `job stream failed` | the snapshot, the event tail or the Redis subscribe failed |
-| `1013` | `too many job streams` | SQLite only: the polling cap below |
+| `1011` | `job stream failed` | reading the snapshot or the event tail failed |
+| `1013` | `too many job streams` | the polling cap ([Job routes](#job-routes-routesjobs-sqlitets)) |
 | `1012` | `server restarting` | the api got SIGTERM or SIGINT and is shutting down; reconnect later |
 
-Both queues ping every job socket every 30 s (`DEFAULT_HEARTBEAT` in `heartbeat.ts`). A socket that has
+The api pings every job socket every 30 s (`DEFAULT_HEARTBEAT` in `heartbeat.ts`). A socket that has
 not answered the last 2 pings is terminated without a close frame, which runs the same release as any
-other close: the SQLite cap slot is freed and the Redis viewer leaves the shared subscriber. A half-open
+other close and frees its cap slot. A half-open
 socket (a sleeping phone, a dropped link behind Caddy) is therefore reaped within about 90 s.
-
-On Redis (`routes/job-stream.ts`) every socket in an api process shares one subscriber connection
-(`status-hub.ts`): one `SUBSCRIBE` per job with viewers, fanned out in process, an `UNSUBSCRIBE` when a
-job's last viewer leaves, and the connection closed when no viewer is left. A socket subscribes first and
-reads the snapshot after, buffering what arrives meanwhile. `publishStatus` stamps each event with a per-job
-`seq` (`INCR job:<id>:seq`) and writes the snapshot and publishes the same stamped string in one script, so a
-buffered event is sent only when its `seq` is above the snapshot's; two identical events never hide the one
-between them. An event with no `seq` (from a worker older than the stamping) is sent only if it is
-terminal, so the socket still closes. The buffer holds at most 256 events and each read (the snapshot, then the BullMQ lookup) gets
-5 s; past either, the socket closes with `1011`. An id that is not a UUID closes with `4404` before any
-lookup, since `meta` or `<id>:cancel` would otherwise match BullMQ's or the cancel flag's keys;
-`GET /jobs/:id` and `POST /jobs/:id/cancel` answer `404` for such ids on the same rule. A job with no
-snapshot yet but still in BullMQ waits for its first event instead of closing as unknown. The subscriber is
-created with `enableReadyCheck: false`: with the check on, two viewers arriving together on a fresh
-subscriber made ioredis send its ready check after the first `SUBSCRIBE`, which failed one of them with
-`1011`. Redis doesn't replay messages a subscriber missed while it was disconnected, so each time the
-subscriber is ready again after a reconnect, every live socket re-reads its job's snapshot (within the same
-5 s) and sends it if its `seq` is above the last one sent. A job that finished during the gap still sends its
-terminal state and closes with `1000`. A failed or slow re-read is logged and closes the socket with `1011`, so the job page re-reads over HTTP and reconnects instead of waiting on a stream that may never hear the end. Once live, a stamped frame whose `seq` is no newer than the last one sent is dropped, so a frame still in flight on the subscriber after a resync can't repeat a state or step the page back; a frame with no `seq`, from an older worker, is still sent.
 
 ## Estimates on `GET /jobs/active` (`estimates.ts`)
 
-In both modes an active job can carry `estimate: { typicalMs?, startsAt? }`; with neither, there is no `estimate`.
+An active job can carry `estimate: { typicalMs?, startsAt? }`; with neither, there is no `estimate`.
 
 - `typicalMs`: the median `durationMs` of each stage over the last 20 `done` jobs with the same generator and
   printer (`dbTypicalStageMs`). A stage with fewer than 3 samples is left out. `transport` covers the upload and
@@ -106,32 +95,12 @@ In both modes an active job can carry `estimate: { typicalMs?, startsAt? }`; wit
   A queued job's model and slicing run meanwhile, but only once the job ahead of it has taken the
   printer, so it starts at the later of the printer being free and its own preparation being done. Each job ahead then holds the printer for its typical
   `transport`. Once a step is unknown, the jobs behind it get no `startsAt`, and a held printer
-  (`printers.hold_job_id`, read by `heldPrinterIds` in both queue modes) gives none to its whole queue.
-- On Redis the printer and generator come from the BullMQ job; if that read fails, estimates are left out.
-
-## Job routes on the Redis queue (`routes/jobs.ts`)
-
-`GET /jobs/active` reads the `jobs:active` set and returns each member's snapshot, newest event first. The
-set is only an index and the snapshot is the truth: a member whose snapshot is gone or already terminal (a
-worker that died mid-job) is left out of the answer and removed from the set, so the set heals itself. A
-failed removal never fails the read. Fastify's router matches the literal `/jobs/active` before the
-parametric `/jobs/:id` regardless of registration order, so a literal `/jobs/<word>` route needs no special
-ordering, and `/jobs/:id` answers `404` for any id that is not a UUID.
-
-`GET /jobs/:id` returns the job's current snapshot. The PWA reads it when it opens a job's status, next to
-the WebSocket, and again before it reopens a closed one.
-
-Both routes add what the job is to each snapshot: `printerId`, `profileId`, `generator` (`id` and `params`;
-an upload's `params` carry its `filename`) and `createdAt`, in epoch milliseconds. They come from the BullMQ
-job's data and `timestamp`, and are checked by `jobFieldsSchema` in `@conveyor/shared`. A job BullMQ no longer
-holds, a request that fails the schema, or a failed BullMQ read leaves those four fields out, logs, and still
-answers the snapshot, so the UI can label the job by its stage (#342). The four fields do not depend on
-estimates: `GET /jobs/active` adds them whether or not its estimates were left out.
+  (`printers.hold_job_id`, read by `heldPrinterIds`) gives none to its whole queue.
 
 ## The Needs-you list (`registerNeedsYouRoutes` in `routes/job-common.ts`)
 
-Both queue modes register these, behind the same session check as every other job route. Both read the SQLite
-`jobs` table, which holds every settled job in either mode.
+`routes/jobs-sqlite.ts` registers these, behind the same session check as every other job route. They read the
+SQLite `jobs` table.
 
 | Route | Answer |
 | --- | --- |
@@ -141,8 +110,8 @@ Both queue modes register these, behind the same session check as every other jo
 Dismissing is idempotent: a second call answers with the first `dismissedAt`. A dismissed job stays `failed`
 and stays in `GET /jobs-history`, which returns its `dismissedAt`.
 
-A retry is a `POST /jobs` with `retryOf: <jobId>` naming the failure. `parseSubmission` checks it on both
-queues (`dbRetryProblem`): an unknown job or one that isn't `failed` answers `400 { error }` starting with
+A retry is a `POST /jobs` with `retryOf: <jobId>` naming the failure. `parseSubmission` checks it
+(`dbRetryProblem`): an unknown job or one that isn't `failed` answers `400 { error }` starting with
 `retryOf:`, and nothing is queued. `routes/submit.ts` then claims the failure in one `UPDATE` that sets
 `retried_by` only while it is `failed` and unclaimed (`dbClaimRetry`). A lost claim answers `409
 { error, retriedBy }` and queues nothing, so a double-clicked Retry prints once. `error` is
@@ -151,29 +120,28 @@ queues (`dbRetryProblem`): an unknown job or one that isn't `failed` answers `40
 was already retried."), and Make links to that retry with "See the retry" at `/jobs/<retriedBy>`. A claimed
 failure leaves `GET /jobs/needs-you` at once, without a dismissal.
 
-What happens to a claim when queueing the retry fails depends on the queue:
+The claim and the enqueue run in one `IMMEDIATE` transaction (`submitJobInTransaction`), so a queueing error
+rolls the claim back and the failure stays in Needs-you.
 
-| Queue | Function | A queueing error |
-| --- | --- | --- |
-| SQLite | `submitJobInTransaction` | Claim and enqueue run in one `IMMEDIATE` transaction, so the error rolls the claim back and the failure stays in Needs-you. |
-| Redis | `submitJob` | The claim is kept. BullMQ's `add` can fail after it stored the job, so releasing on any error could let a second retry print twice. The worker's reaper releases the claim only once the retry is missing from both SQLite and BullMQ on two sweeps in a row (#383, see [worker.md](worker.md#redis-reaperts)). |
+## Job routes (`routes/jobs-sqlite.ts`)
 
-## Job routes on the SQLite queue (`routes/jobs-sqlite.ts`)
-
-| Route | On the SQLite queue |
+| Route | Answer |
 | --- | --- |
-| `POST /jobs` | `parseSubmission`, then `enqueueJob`; `202 { jobId }`. `parseSubmission` (shared with the Redis route) answers `400 { error }` naming the field, e.g. `generator.params.gridX: ...`, for params the generator's schema or `validateRequest` rejects |
+| `POST /jobs` | `parseSubmission`, then `enqueueJob`; `202 { jobId }`. `parseSubmission` answers `400 { error }` naming the field, e.g. `generator.params.gridX: ...`, for params the generator's schema or `validateRequest` rejects |
 | `GET /jobs/active` | every job not done, failed or canceled, newest update first, each as its snapshot plus `printerId`, `profileId`, `generator` and `createdAt` from the `jobs` row (`readJobFields`) |
 | `GET /jobs/:id` | `readSnapshot` plus the same four fields; 404 for an unknown id. A row whose fields fail `jobFieldsSchema`, or whose `params_json` does not parse, answers the snapshot alone and logs |
 | `POST /jobs/:id/cancel` | `requestCancel`: `200` with the state of a finished job, `200 canceled` for a queued one, `202 canceling` for one in flight, `404` for an unknown id |
 | `GET /jobs/:id/ws` | the snapshot as the first frame, then the event-log tail from the snapshot's cursor |
+
+Fastify's router matches a literal path such as `/jobs/active` or `/jobs/needs-you` before the parametric
+`/jobs/:id`, whatever the registration order, so a literal `/jobs/<word>` route needs no special ordering.
 
 The WebSocket reads the snapshot and its cursor in one statement, so the tail that starts after the cursor
 neither drops nor repeats an event. It polls `tailEvents` every 250 ms, backing off to 1 s after 5 s with no
 new event, and closes after forwarding a terminal event. Each poll keeps reading 100-event pages until one
 comes back short, so a backlog never lags. A job already finished sends its snapshot and closes; an unknown
 job closes with no frame. A stored row or event that does not parse closes the socket and logs. The close
-codes are the ones in [Job status stream](#job-status-stream-both-queues).
+codes are the ones in [Job status stream](#job-status-stream).
 
 Polling is bounded by a cap: at most 64 job streams are open at once, across all sessions, and one more is
 closed with code `1013`. There is no per-session cap, because every session shares the one password. A socket
@@ -279,11 +247,11 @@ in `secrets` itself (400, `field: "secrets"`); `null` there clears it.
   entries with names up to 64 and values up to 4096 characters (each value may be `null`), or `null` itself.
 - `DELETE /catalog/printers/:id` and `DELETE /catalog/profiles/:id` answer `404` for an unknown id, and `409`
   while a queued or running job names the row or when the profile is bundled ([DATA-MODEL.md](../DATA-MODEL.md)).
-  `index.ts` hands the catalog routes the queue mode's `countLiveJobs` (`routes/jobs.ts` scans BullMQ,
-  `routes/jobs-sqlite.ts` counts `jobs` rows), so both modes refuse the same deletes.
+  `index.ts` hands the catalog routes `countLiveJobs` from `routes/jobs-sqlite.ts`, which counts unsettled
+  `jobs` rows.
 - `GET /jobs-history` and `GET /jobs-history/:id` show finished jobs only (done, failed, canceled); the detail
-  route returns 404 for an in-flight or unknown id. On the Redis queue only finished jobs have a row; on the
-  SQLite queue every job has one from the moment it is enqueued, so both routes filter by state.
+  route returns 404 for an in-flight or unknown id. Every job has a row from the moment it is enqueued, so both
+  routes filter by state.
 - A job whose stored params, error or timings don't parse, or have the wrong shape, is still answered, without that field and with
   `unreadable` naming it (`"unreadable": ["params"]`), instead of failing the whole list with a 500 (#400; see
   [shared.md](shared.md#jobs)).
@@ -298,7 +266,7 @@ in `secrets` itself (400, `field: "secrets"`); `null` there clears it.
   - `state` (`done`, `failed` or `canceled`), `printerId`, and `since` / `until` in epoch ms on `updatedAt`
     (`since` inclusive, `until` exclusive).
 - `GET /jobs-history/counts` takes `printerId`, `since` and `until` and answers `{ done, failed, canceled }`
-  for the filter pills. Both modes share these routes, since both keep finished jobs in the SQLite `jobs` table.
+  for the filter pills.
   The static `counts` path wins over `/jobs-history/:id`; job ids are UUIDs, so none is called `counts`.
 - `GET /catalog/printers/:id/reachable` returns 404 for an unknown printer, 400 when `checkPrinterAddress`
   refuses its address (as `PUT /catalog/printers` does), otherwise 200 with the probe result. The probe
@@ -340,11 +308,11 @@ in `secrets` itself (400, `field: "secrets"`); `null` there clears it.
 
 ## Job submission and artifact routes (`routes/job-common.ts`)
 
-`parseSubmission` and `registerArtifactRoute` are shared by the job routes of each queue. `parseSubmission`
+`routes/jobs-sqlite.ts` uses `parseSubmission` and registers `registerArtifactRoute`. `parseSubmission`
 parses the body with `jobRequestSchema`, resolves the printer and profile pair (404 when either is unknown)
 and checks compatibility with `validateJobRequest` (400). `registerArtifactRoute` serves
 `GET /jobs/:id/artifact/:kind`, described below. `logSubmitted` and `logCancel` (`routes/submit.ts`) log
-`job queued` and `job cancel requested` with the `jobId`, in both queue modes, so a job can be followed from
+`job queued` and `job cancel requested` with the `jobId`, so a job can be followed from
 the api's log into the worker's.
 
 ## Artifact downloads (`artifact-download.ts`)
@@ -455,8 +423,8 @@ job Conveyor lost track of: a submit that may have started, a stop the printer d
 failed, a job settled during upload, or a worker that stopped between the submit intent and the submit marker
 (see [shared.md](shared.md#queueholdts)). No job is
 prepared for a held printer until someone checks the printer and releases it. `POST /jobs` refuses a new job for
-a held printer with a `409`; a job that passed that check before the hold was set waits queued in either queue
-mode until the release ([worker.md](worker.md#indexts)).
+a held printer with a `409`; a job that passed that check before the hold was set waits queued until the
+release, because `claimJob` skips a held printer ([shared.md](shared.md#queueleasets)).
 
 - It sits under `/catalog`, beside the other printer routes. The browser calls it as `/api/catalog/…`, like
   every API route.
@@ -466,54 +434,6 @@ mode until the release ([worker.md](worker.md#indexts)).
   is cleared.
 - It is a mutating route behind the same global auth guard as every other non-public route. It is not a
   public path, so without a session it gets `401`; `routes/auth-guard.test.ts` checks this on a booted api.
-
-## Redis (`queue.ts`)
-
-Three clients. `connection` backs the BullMQ `Queue`, and `redis` serves snapshot reads and cancel writes.
-Both fail fast: no offline queue, no retries, and nothing re-sent after a reconnect (`enableOfflineQueue: false`,
-`maxRetriesPerRequest: 0`, `autoResendUnfulfilledCommands: false`), so a command written while Redis is down is
-refused at once instead of being sent later. Both also have `socketTimeout: SOCKET_TIMEOUT_MS` (3 s): a socket
-that has a command waiting and receives nothing for 3 s is torn down and reconnected. Without it, a reconnect
-that lands while Redis is shutting down can be accepted and then never answered, and the client sits in its
-handshake for good, so every submit is 503 until the api restarts. `routes/redis-restart-boot.test.ts`
-reproduces that with a proxy that drops every connection, then accepts and ignores the next ones for 0.5 s,
-and checks submits are accepted again after each of three restarts. `redis` also has
-`commandTimeout: QUEUE_DEADLINE_MS` (2 s). The
-api never blocks on the queue, so `connection` doesn't need BullMQ's `maxRetriesPerRequest: null`, which is
-for workers. `createSubscriber` makes the status hub's subscriber, which keeps ioredis' defaults so it
-resubscribes after a reconnect.
-
-### When Redis can't be reached (`queue-reach.ts`, `error-replies.ts`)
-
-Every BullMQ call a request makes (`add`, `getJob`, `getJobs`, and the whole cancel) runs under
-`withinDeadline(..., QUEUE_DEADLINE_MS)`, which rejects with `QueueUnavailableError` when the queue gives no
-answer in time. BullMQ calls can't take `commandTimeout`: a timeout during BullMQ's first-connect version
-check would leave the `Queue` broken until a restart. `registerErrorReplies`, registered before any route,
-maps `QueueUnavailableError`, ioredis' `MaxRetriesPerRequestError` (matched by name, since ioredis doesn't
-export it) and its three can't-reach messages (`Command timed out`,
-`Connection is closed.`, the offline-queue refusal) to `503 { "error": "queue unavailable" }`. Any other 5xx
-becomes `500 { "error": "internal error" }` and the error is logged, never sent. A 4xx keeps Fastify's own
-reply.
-
-A `POST /jobs` whose `add` failed or ran out of time may still reach Redis later: a paused Redis runs the
-command once it resumes. So the route answers 503 and, once the queue is up, removes the job and sets its
-`job:<id>:cancel` flag on the same connection. The removal usually lands right after the `add`. The flag
-covers a worker that took the job in between: the worker checks it before every stage and settles the job
-`canceled` without making or printing anything. A retry's claim on the failed job is kept, and the worker's
-reaper releases it if the retry never lands (see the table above). `routes/redis-down-boot.test.ts` boots the api with Redis refused, and
-`routes/jobs-paused-redis.test.ts` pauses a real Redis across a submit (`CLIENT PAUSE WRITE`) and across
-the job reads (`CLIENT PAUSE ALL`, which `commandTimeout` answers). `routes/jobs-queue-deadline.test.ts` gives
-the routes a BullMQ queue that never answers and checks `GET /jobs/active`, `GET /jobs/:id`, cancel and
-deleting a printer all answer within the deadline. When `connection` isn't `ready`, the cleanup waits for it
-(`untilReady`, up to `DROP_WITHIN_MS`, 5 minutes) instead of skipping: an `add` whose reply was lost when the
-socket dropped may already have run, and `autoResendUnfulfilledCommands: false` only rules out a second copy
-being sent after the reconnect. A dropped command rejects with `MaxRetriesPerRequestError`, which is also a
-503. `routes/redis-restart-boot.test.ts` passes an `add` through a proxy, drops Redis' reply and the
-connection, and checks the job is gone and flagged once Redis is back. Each cleanup step that fails is
-logged with the job id (`abandoned job remove failed`, `abandoned job cancel flag failed`), and so is a
-connection that ends or stays down past the bound (`queue never came up to drop the job`), since that job may
-still run. Known limit: if the api stops before the connection comes back, a landed `add` survives with no
-flag.
 
 ## Image (`Dockerfile`)
 
@@ -528,9 +448,9 @@ is loopback, and the image publishes no port: caddy's publish, on `CONVEYOR_BIND
 `GET /metrics` renders Prometheus text (`text/plain; version=0.0.4; charset=utf-8`, `cache-control: no-store`).
 It does not opt in with `PUBLIC_ROUTE`, so it needs a session like every other route but `/health`,
 `/auth/status`, `/auth/login` and `/auth/logout`. `renderMetrics` takes only counts and durations: `dbCountJobs`, `dbFailuresByStage`, the queue's
-live counts (`liveJobCounts` from `routes/jobs.ts`, BullMQ `getJobCounts`, or from `routes/jobs-sqlite.ts`,
-`dbLiveJobCounts`), the fresh heartbeats (`workerFresh`, the same rule `/health/deep` uses) and
+live counts (`liveJobCounts` from `routes/jobs-sqlite.ts`, `dbLiveJobCounts`), the fresh heartbeats (`workerFresh`, the same rule `/health/deep` uses) and
 `dbRecentStageDurations` (the timings of the last 500 done jobs). Those are a moving window, so they are
 rendered as gauges, not a histogram: `conveyor_recent_stage_duration_seconds` at `percentile` 50 and 95
 (nearest rank, `quantile`) and `conveyor_recent_stage_samples`. A label value that isn't a plain lowercase state or stage name renders as `unknown`, so
-nothing read from a row can break the format. A failing live count answers 503.
+nothing read from a row can break the format. A failing live count answers
+`503 { "error": "the job queue is unreachable" }`.

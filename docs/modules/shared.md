@@ -65,14 +65,13 @@ An `Artifact` is a file on the shared `/data` volume that one stage hands to the
 
 - `workDir` is the job's absolute working directory under `/data`.
 - `report(progress, message)` takes progress from 0 to 1 within the current stage and surfaces it as a
-  status event, which goes to the Redis status bus or the SQLite `job_events` log depending on the queue mode
-  (see [events.ts](#eventsts)).
+  status event, which goes to the SQLite `job_events` log (see [events.ts](#eventsts)).
 - `reportUpload(bytesSent, bytesTotal)` is optional and only transports call it. The worker publishes it as a
   `transferring` event with `bytesSent`, `bytesTotal` and `progress = bytesSent / bytesTotal` (1 for an empty
   file). `parseStatusEvent` takes both counts only as whole, non-negative numbers; old events without them
   still parse.
 - `signal` is cooperative cancellation. Adapters pass it to every spawned engine and every `fetch`.
-- `checkLease()` is set only on the SQLite queue. It throws when another worker has taken the job, and
+- `checkLease()` is set on every job the SQLite queue runs. It throws when another worker has taken the job, and
   `runEngine` calls it as each engine exits, before the adapter reads or copies the engine's output.
 
 `StageError` is the typed failure a stage adapter throws. It records which stage failed and why, and its
@@ -90,16 +89,12 @@ canceled the job. A print canceled on the printer itself is still pruned.
 ## events.ts
 
 `JobStatusEvent` is one status update for a job. The API forwards it verbatim to the WebSocket, and the PWA is
-a pure projection of these events. How it travels depends on the queue mode ([queue-mode.ts](#queue-modets)):
+a pure projection of these events. The worker's `writeStatus` updates the `jobs` row and appends the event to
+the `job_events` log in one transaction, and the API tails that log
+([queue/status.ts](#queuestatusts-and-queueevent-logts)).
 
-- **SQLite** (the default): the worker's `writeStatus` updates the `jobs` row and appends the event to the `job_events` log
-  in one transaction, and the API tails that log ([queue/status.ts](#queuestatusts-and-queueevent-logts)).
-- **Redis** (opt-in, `CONVEYOR_QUEUE=redis`): the worker's `publishStatus` writes it as the job's snapshot and publishes it on
-  the job's pub/sub channel in one Lua script ([status.ts](#statusts)).
-
-Both stamp `seq`, the event's position in that job's stream: a per-job counter on Redis, the `job_events` row
-id on SQLite. A WebSocket sends the snapshot, then only events with a higher `seq`, so none is missed or
-repeated.
+`seq` is the event's position in that job's stream, the `job_events` row id. A WebSocket sends the snapshot,
+then only events with a higher `seq`, so none is missed or repeated.
 
 - `progress` runs from 0 to 1 within the current stage.
 - `timings` is the per-stage wall clock so far, with the last stage left open while it runs. Live events
@@ -107,16 +102,8 @@ repeated.
   without waiting for the job to settle.
 - `at` is epoch milliseconds.
 
-`JOB_QUEUE` is the BullMQ queue name shared by the API (producer) and the worker (consumer). BullMQ forbids
-`:` in queue names, so it uses a hyphen.
-
-The names below are Redis-mode only. `jobChannel` and `jobSnapshotKey` are the single source of truth for the
-pub/sub channel and snapshot key on both ends.
-
-`ACTIVE_JOBS_KEY` names a Redis set of the job ids in flight. The worker adds an id when it starts a job and
-removes it on any terminal state. The API reads the set, then each job's snapshot, to answer
-`GET /jobs/active` without scanning keys. A set keeps the read O(active jobs), and a stale id simply
-resolves to a terminal snapshot that the API filters out.
+`JOB_STREAM_CLOSE` holds the close codes of the job status WebSocket
+([api.md](api.md#job-status-stream)).
 
 ## exhaustive.ts
 
@@ -130,7 +117,7 @@ it. A value outside the union that still reaches it at runtime (a plugin yieldin
 `GET /jobs/active` and `GET /jobs/:id` answer a `JobView`: the status snapshot plus `printerId`, `profileId`,
 `generator` and `createdAt` (#342). `jobFieldsSchema` checks those four, reusing `jobRequestSchema`'s generator
 shape. `jobView(snapshot, fields)` merges them only when all four pass, and reports `complete: false`
-otherwise, so both queue modes leave out a bad request the same way instead of serving a partial one. The
+otherwise, so a bad request is left out instead of served in part. The
 schema strips unknown keys, so request data can never overwrite the snapshot's own `jobId` or `state`.
 
 ## job.ts
@@ -143,9 +130,9 @@ was removed.
 
 `jobRequestSchema` is the zod schema for that shape, and `JobRequest` is inferred from it
 (`z.infer<typeof jobRequestSchema>`), so the type and the check cannot drift. `POST /jobs` parses the HTTP
-body with it on both queues. On the Redis queue the worker parses the BullMQ payload with it again before running
-the pipeline; on the SQLite queue `claimJob` rebuilds the request from the `jobs` row, and a `params_json` that
-doesn't parse fails the job.
+body with it. `claimJob` rebuilds the request from the `jobs` row, and a `params_json` that doesn't parse fails
+the job. The worker's one-time move of the retired Redis queue parses each BullMQ payload with it too
+([worker.md](worker.md#redis-importts)).
 
 `JobTarget` is a job's print target with everything resolved: the printer and profile the request named,
 plus what they imply. The API and the worker build it from the catalog and hand it to `validateJob()`.
@@ -159,8 +146,7 @@ plus what they imply. The API and the worker build it from the catalog and hand 
 | `gcodeFlavor` | the profile row: the flavour this profile emits |
 | `allowedGenerators` | the printer row: `undefined` means no restriction, `[]` permits nothing |
 
-`Job` is the durable record in the SQLite `jobs` table: on the SQLite queue the row exists from enqueue, on the
-Redis queue it is written when the job settles. `timings` is captured as the worker
+`Job` is the durable record in the SQLite `jobs` table; the row exists from enqueue. `timings` is captured as the worker
 enters each stage. `error` is set only when a job failed. `notes` holds what went wrong around a job that did
 not fail (a work dir that could not be removed, a status stream that did not close cleanly), so a canceled
 or finished job never shows an error line.
@@ -252,17 +238,22 @@ there makes its profiles editable everywhere at once.
 
 ## queue-mode.ts
 
-`queueMode(env)` reads `CONVEYOR_QUEUE`: `sqlite` (the default, also for an empty value) or `redis`, and
-throws on anything else. The worker and the
-api both call it at startup and exit with code 1 on a throw, so they always agree on what a value means.
+`queueMode(env)` reads `CONVEYOR_QUEUE` and accepts only `sqlite` (also the value when it is unset or empty).
+`redis` throws `REDIS_QUEUE_RETIRED`:
+
+> CONVEYOR_QUEUE=redis is no longer supported: the Redis queue was retired, and SQLite is the only job queue. Remove CONVEYOR_QUEUE from .env, and COMPOSE_PROFILES=redis once the worker has started: on its first start the worker moves the Redis queue's jobs to SQLite (docs/self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue)
+
+Any other value throws `CONVEYOR_QUEUE must be sqlite, got <value>`. The worker and the api both call it at
+startup and exit with code 1 on a throw, so they always agree on what a value means.
 
 ## status.ts
 
-Status parsing for both queue modes, and the Redis write path.
+Status parsing: `statusEventSchema` and `parseStatusEvent`.
 
 - `parseStatusEvent(raw)` turns a stored or received JSON string into a `JobStatusEvent`, or `undefined` for
-  an empty, unparsable or invalid one; it never throws. The API reads Redis snapshots and pub/sub messages
-  with it, and the SQLite queue reads `job_events` rows with it (`tailEvents` throws when it returns `undefined`).
+  an empty, unparsable or invalid one; it never throws. The SQLite queue reads `job_events` rows with it
+  (`tailEvents` throws when it returns `undefined`), and the worker's Redis import reads the old Redis
+  snapshots with it.
 - `status-lite.ts`, exported as `@conveyor/shared/status-lite`, has a `parseStatusEvent` with the same contract
   and no Zod, written as plain type guards. The PWA parses WebSocket frames with it, because anything the layout
   imports loads on every page and Zod is about 31 KB gzip. `status-lite.test.ts` feeds both parsers the same
@@ -273,12 +264,6 @@ Status parsing for both queue modes, and the Redis write path.
   `isBundledProfilePath` through `@conveyor/shared/profile-format` (`profile-format.ts`). That module holds only
   them and the Orca file names, without the slicer key lists that `@conveyor/shared/profile` loads for its
   validators. `profile.ts` re-exports all three, and only the profile editor imports the validators.
-- `publishStatus(client, event)` runs `PUBLISH_STATUS_SCRIPT`, one Lua script, so the snapshot, the
-  pub/sub message and the active-jobs set change together. It refuses to overwrite a terminal snapshot and
-  returns `false` when it did. Otherwise it stamps the next `seq` from `jobSeqKey`, sets the snapshot,
-  publishes it, and adds the id to `ACTIVE_JOBS_KEY`, or removes it on a terminal state.
-- Cancel on Redis: the API sets `jobCancelKey` (expiring after `CANCEL_TTL_SECONDS`, 7 days) and publishes
-  on `jobControlChannel`; the worker checks the key and listens on the channel.
 
 ## slicer-keys.ts and slicer-key-policy.ts
 
@@ -352,7 +337,7 @@ folder, and tightens an existing database, `-wal` or `-shm` that the process own
 | `db/printers.ts` | `Printer` and the printer queries |
 | `db/profiles.ts` | `Profile` and the profile and profile-content queries |
 | `db/sessions.ts` | the `sessions` table behind server-side logout: create (pruning expired rows), check, delete |
-| `db/jobs.ts` | `SettledJob`, `dbResolveJobTarget` and the job queries. `dbListJobs` lists finished jobs only (done, failed, canceled), because on the SQLite queue a job has a row from the moment it is queued |
+| `db/jobs.ts` | `SettledJob`, `dbResolveJobTarget` and the job queries. `dbListJobs` lists finished jobs only (done, failed, canceled), because a job has a row from the moment it is queued |
 | `db/migrate.ts` | `migrate()`, see [Migrations](#migrations) |
 
 Callers import from `@conveyor/shared/db` only; the module split is not part of the public surface.
@@ -407,15 +392,11 @@ instead of enqueueing a job that cannot run.
 
 ### Jobs
 
-`dbRecordJob` writes the settled record of a finished run, typed as `SettledJob`, and returns whether the write took effect. With `unlessSettled` it writes only when the job has no `done`, `failed` or `canceled` row yet, in one `INSERT … ON CONFLICT … DO UPDATE … WHERE` statement, so two writers racing for a job's final row can't both win. A job migrated from a station that had already
+`dbRecordJob` writes the settled record of a finished run, typed as `SettledJob`, inserting the row or updating
+the one the job already has. `queuedCancelRecord(id, request)` builds the record of a job canceled while it was
+queued; the worker's Redis import uses it ([worker.md](worker.md#redis-importts)). A job migrated from a station that had already
 been deleted has a null printer and profile; `rowToJob` surfaces them as empty strings rather than invent
 values.
-
-On the Redis queue the history row is the arbiter of how a job ended, for the two writers that settle a job the worker isn't running:
-- **`settleQueuedCancel`:** settles a queued job canceled by the api (`settleQueuedCancelOn`) or during the worker's hold wait (`settleHeldCancel`).
-- **The reaper:** records an orphan as `failed`.
-
-Each writes its final row with `unlessSettled` and announces its status only if its own write took effect. So a reader never sees a terminal status before its history row, and a reaper racing a cancel can't overwrite `canceled` with `failed`.
 
 `rowToJob` parses `params_json`, `error_json` and `timings_json` one at a time, each checked with a zod schema:
 params an object, error `{ stage, reason }`, timings an array of `{ stage, enteredAt, durationMs? }`. A column
@@ -435,10 +416,6 @@ once. The list queries name their states in SQL, so only `dbGetJob` can meet one
 `dbGetJob(id)` exists because `dbListJobs()` is windowed (50 rows by default; the API's `/jobs-history`
 query parser in `packages/api/src/history-query.ts` caps a requested limit at 200): a deep link to an older job
 would otherwise resolve to "not found" only because it fell off the window.
-
-`retry-claims.ts` holds the two reads the Redis worker's reaper needs ([worker.md](worker.md#redis-reaperts)):
-`dbListUnrecordedRetryClaims` lists `retried_by` claims whose retry has no row yet, and `dbRetryOf(retryId)`
-finds the failure a retry was claimed for.
 
 ### Migrations
 
@@ -624,10 +601,12 @@ is set, `claimJob` prepares no new job for that printer.
   - the reaper, for a job with a submit intent but no marker (`UNKNOWN_REASON`);
   - `failResume`, when a worker restarted mid-print and could not reconnect to the printer
     (`RESUME_FAILED_REASON`);
-  - the worker's transport stage, in both queue modes, when `submit()` throws `PrintMayHaveStartedError`
-    (with that error's reason). On Redis there is no claim query: the worker reads the hold with
-    `printerHoldReason` before modelling and keeps the job waiting ([worker.md](worker.md#indexts)), and its
-    printer lock reads it again, failing a job that was already modelling with `printer is on hold: <reason>`.
+  - the worker's transport stage, when `submit()` throws `PrintMayHaveStartedError` (with that error's
+    reason);
+  - the worker's Redis import, for a job that was sending to or printing on the printer when its Redis
+    worker stopped (`IMPORT_HOLD_REASON`, [worker.md](worker.md#redis-importts)).
+- `printerHoldReason(db, printerId)` reads a printer's hold reason, or `null`. `POST /jobs` reads it to refuse a
+  job for a held printer with `409`.
 - `releasePrinterHold(db, printerId)` clears all three columns and returns `true` only when there was a
   hold. The API's `POST /catalog/printers/:id/release` calls it after an explicit confirmation (see
   [api.md](api.md#printer-holds-routesprinter-holdsts)).
@@ -635,12 +614,12 @@ is set, `claimJob` prepares no new job for that printer.
 ## queue/restore.ts
 
 `cancelRestoredJobs(db, timing?)` runs after a database restore, before the worker starts
-([self-hosting.md](../self-hosting.md#restore-the-database)). A backup taken with `CONVEYOR_QUEUE=sqlite`
-holds the jobs that were waiting when it was taken, and they may have printed since. In one immediate
+([self-hosting.md](../self-hosting.md#restore-the-database)). A backup holds the jobs that were waiting when it was taken, and they may have printed since. In one immediate
 transaction it sets every unsettled job with no `submit_started_at` to `canceled`. It also records the cancel
 time, clears the stage, progress and message, releases any lease and appends a `canceled` event. It returns
 their ids, oldest first. A job with `submit_started_at` set is left as it is: the reaper and `resume` already
-never send it to the printer again. A Redis-mode database has no unsettled rows, so nothing changes.
+never send it to the printer again. A database from the retired Redis queue has no unsettled rows, so nothing
+changes.
 
 ## queue/status.ts and queue/event-log.ts
 
@@ -648,8 +627,7 @@ A job's live status is its `jobs` row plus an append-only log in `job_events`. E
 `JobStatusEvent`, the same frame the WebSocket sends.
 
 - `writeStatus` is the worker's one way to change a job's status. It is fenced like every lease write
-  (owner, token, unexpired lease), and it never overwrites a terminal state. That replaces the Redis Lua
-  script's terminal guard. An event is appended only when the write is accepted, so a refused write
+  (owner, token, unexpired lease), and it never overwrites a terminal state. An event is appended only when the write is accepted, so a refused write
   leaves no trace. An identical repeated write is accepted and appends a second event; coalescing repeats
   is the worker's job. Writing a terminal state also settles the lease: owner and expiry cleared, token bumped.
 - `writeStatus` cannot move a job into or out of the upload window, because only `takePrinterSlot`,

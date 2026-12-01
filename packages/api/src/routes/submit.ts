@@ -14,18 +14,6 @@ function alreadyRetried(db: Database, retryOf: string): Submitted {
   return { code: 409, body: { error, retriedBy: dbRetriedBy(db, retryOf) } };
 }
 
-export async function submitJob(
-  db: Database,
-  submission: Submission,
-  enqueue: (jobId: string, request: JobRequest) => unknown,
-): Promise<Submitted> {
-  const jobId = randomUUID();
-  const { retryOf } = submission;
-  if (retryOf && !dbClaimRetry(db, retryOf, jobId)) return alreadyRetried(db, retryOf);
-  await enqueue(jobId, submission.request);
-  return { code: 202, body: { jobId } };
-}
-
 export function submitJobInTransaction(
   db: Database,
   submission: Submission,

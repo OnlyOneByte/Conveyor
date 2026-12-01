@@ -1,6 +1,6 @@
 # Self-hosting Conveyor
 
-Conveyor runs as a Docker Compose stack: Caddy (TLS and routing), `web` (the PWA), `api` (REST and WebSocket), `worker` (generators, slicers, transports). The job queue lives in the same SQLite database as everything else; `redis` (queue and live status) runs only when you opt into the Redis queue ([Switching the job queue](#switching-the-job-queue)). Durable data lives in SQLite under `./data`; see [DATA-MODEL.md](DATA-MODEL.md).
+Conveyor runs as a Docker Compose stack: Caddy (TLS and routing), `web` (the PWA), `api` (REST and WebSocket), `worker` (generators, slicers, transports). The job queue lives in the same SQLite database as everything else. The `redis` service starts only for an old install's first start after [the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue), so the worker can move that queue's jobs to SQLite. Durable data lives in SQLite under `./data`; see [DATA-MODEL.md](DATA-MODEL.md).
 
 ## First run
 
@@ -176,7 +176,9 @@ The root certificate is valid for 10 years and stays the same as long as the `ca
 | `CONVEYOR_HOST` | `127.0.0.1` (the api image sets `0.0.0.0`) | Address the api listens on. Outside Docker it stays on loopback unless you set it. |
 | `CONVEYOR_SESSION_TTL_MS` | `43200000` (12 hours) | How long a login session lasts, in whole milliseconds, at least `1000`. Blank means the default. Any other value (`12h`, `1e6`, `0x10000`) stops the API at startup, naming the variable. Read only outside Compose: `docker-compose.yml` doesn't pass it to the api. |
 | `CONVEYOR_COOKIE_INSECURE` | unset | `1` drops the cookie's `Secure` flag, for local development over plain HTTP only. Read only outside Compose: `docker-compose.yml` doesn't pass it to the api. |
-| `CONVEYOR_QUEUE` | `sqlite` | Job queue: `sqlite`, in the database, or `redis` for the BullMQ queue on Redis ([design](design/sqlite-queue.md)). Compose passes one value to both the api and the worker. Redis mode also needs `COMPOSE_PROFILES=redis`, so Compose starts the `redis` service ([Switching the job queue](#switching-the-job-queue)). |
+| `CONVEYOR_QUEUE` | `sqlite` | Job queue. `sqlite`, in the database, is the only one ([design](design/sqlite-queue.md)); leave it unset. `redis` stops the api and the worker at startup with "CONVEYOR_QUEUE=redis is no longer supported: the Redis queue was retired, and SQLite is the only job queue. …", and any other value with `CONVEYOR_QUEUE must be sqlite, got <value>`. Compose passes it to both the api and the worker. |
+| `REDIS_URL` | compose: `redis://redis:6379` | Read only by the worker, once: on its first start of [the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue), an install that ran the Redis queue reads it there and moves its jobs to SQLite. After that first start the worker never reads Redis again, even with `REDIS_URL` set. The api doesn't read it. |
+| `COMPOSE_PROFILES=redis` | unset | Starts the `redis` service with every `docker compose` command. Needed only for that first start of an install that ran the Redis queue, then removed from `.env` ([the upgrade](#upgrading-to-the-release-that-retires-the-redis-queue)). |
 | `WORKER_CONCURRENCY` | `2` | Jobs one worker runs at once. Compose passes it to the worker. Unset or empty uses the default; any other value must be a positive whole number in decimal digits, or the worker stops at startup naming the variable. |
 | `CONVEYOR_WORKER_ID` | the host name (in Compose, the container's) | Name the worker reports in `/health`'s `workers` list. Set it to tell several workers apart. Compose passes it to the worker. |
 | `MAX_UPLOAD_BYTES` | `104857600` (100 MiB) | Largest file the API accepts in one upload; a bigger one gets `413`. Compose passes it to the api. Unset or empty uses the default; any other value must be a positive whole number, or the api stops at startup naming the variable. |
@@ -184,7 +186,7 @@ The root certificate is valid for 10 years and stays the same as long as the `ca
 | `UPLOAD_IDLE_TIMEOUT_MS` | `30000` | Longest an upload to the API may go without sending a byte before it gets `408`. Compose passes it to the api. Same rules as `MAX_UPLOAD_BYTES`. |
 | `CONVEYOR_UPLOAD_TIMEOUT_MS` | `600000` (10 minutes) | Longest the worker waits for one g-code upload to a printer before failing the job. 10 minutes covers about 600 MB at 1 MB/s, or about 180 MB at 300 KB/s. Raise it for very large prints on slow printers. Compose passes it to the worker; an unset or empty value uses the default. Any other value must be a positive integer of milliseconds: one that isn't, such as `0` or `soon`, fails each job's upload at the transport stage, naming the variable, rather than falling back to the default. |
 | `CONVEYOR_ENGINE_TIMEOUT_MS` | `3600000` (1 hour) | Longest one engine run may take: a slicer (Orca, PrusaSlicer) or a generator. When it runs longer, the worker stops it and everything it started, and fails the job at that stage with "… ran longer than N ms (CONVEYOR_ENGINE_TIMEOUT_MS) and was stopped". Raise it if very large models take longer than an hour to slice. Compose passes it to the worker. Unset or empty uses the default; any other value must be a whole number of milliseconds from `1` to `2147483647` (about 24 days), or the worker stops at startup naming the variable. |
-| `CONVEYOR_PRINTER_KEEP_FILES` | `5` | How many of Conveyor's own g-code files each printer keeps ([Disk and Redis retention](#disk-and-redis-retention)). The default keeps the last 5 prints, so a recent one can be printed again from the printer's screen; `1` keeps only the last. `0` keeps no earlier job's file; the file the printer still has loaded is spared, and Klipper keeps a finished print's file loaded, so on Moonraker it goes at the next job's cleanup rather than at once. Compose passes it to the worker. Unset or empty uses the default; any other value must be written in decimal digits only (`0x10`, `1e3` and `+5` are refused), or the worker stops at startup naming the variable. |
+| `CONVEYOR_PRINTER_KEEP_FILES` | `5` | How many of Conveyor's own g-code files each printer keeps ([Disk retention](#disk-retention)). The default keeps the last 5 prints, so a recent one can be printed again from the printer's screen; `1` keeps only the last. `0` keeps no earlier job's file; the file the printer still has loaded is spared, and Klipper keeps a finished print's file loaded, so on Moonraker it goes at the next job's cleanup rather than at once. Compose passes it to the worker. Unset or empty uses the default; any other value must be written in decimal digits only (`0x10`, `1e3` and `+5` are refused), or the worker stops at startup naming the variable. |
 | `PRINTER_ADDRESS_ALLOW` | none | Hosts and CIDRs the api and worker may reach even though they fall in a refused range ([Printer addresses](#printer-addresses)), separated by commas or spaces, for example `169.254.10.0/24, printer.example`. An entry that isn't a valid CIDR stops the api at startup and fails a job's transport stage, naming the variable. |
 | `MOONRAKER_START_TIMEOUT_MS` | `30000` | Longest the worker waits for Moonraker to answer the print start. Unset or empty uses the default; any other value must be a whole number above 0, or the job's transport stage fails naming the variable. |
 | `ELEGOO_START_TIMEOUT_MS` | `30000` | Longest the worker waits for an Elegoo printer to acknowledge the print start. The printer checks the file before it answers, so raise it if large files fail with "elegoo START_PRINT was sent but not acknowledged". Other Elegoo commands keep their 15 s wait. Unset or empty uses the default; any other value must be written in decimal digits only, from `1` to `600000` (10 minutes), or the worker stops at startup naming the variable. `0x10`, `1e3`, `+500` and anything above 10 minutes are refused. |
@@ -192,7 +194,7 @@ The root certificate is valid for 10 years and stays the same as long as the `ca
 | `ELEGOO_WS_PORT` | `3030` | Port the worker uses for an Elegoo printer's WebSocket and uploads when the printer's address has no port. Compose passes it to the worker. Unset or empty uses the default; any other value must be written in decimal digits only, from `1` to `65535`, or the worker stops at startup naming the variable. |
 | `MOONRAKER_API_KEY` | none | Read once, on the worker's first start of the release that retires it: the worker saves it, encrypted, as the API key of each Moonraker printer with no key of its own, and never reads it again. Save keys on each printer in Settings instead ([Upgrading to the release that retires MOONRAKER_API_KEY](#upgrading-to-the-release-that-retires-moonraker_api_key)). Compose passes it to the worker. |
 | `MOONRAKER_STATUS_TIMEOUT_MS` | `30000` | Longest the worker waits for one Moonraker status reply. Unset or empty uses the default; any other value must be a whole number above 0, or the job's transport stage fails naming the variable. |
-| `CONVEYOR_RETENTION_DAYS` | `30` | Days the worker keeps a finished job's folder (its STL and g-code downloads) and an upload no queued or running job uses ([Disk and Redis retention](#disk-and-redis-retention)). `0` keeps everything. Compose passes it to the api and the worker. Unset or empty uses the default; any other value must be a whole number, or the api and worker stop at startup naming the variable. |
+| `CONVEYOR_RETENTION_DAYS` | `30` | Days the worker keeps a finished job's folder (its STL and g-code downloads) and an upload no queued or running job uses ([Disk retention](#disk-retention)). `0` keeps everything. Compose passes it to the api and the worker. Unset or empty uses the default; any other value must be a whole number, or the api and worker stop at startup naming the variable. |
 | `MOONRAKER_STATUS_FAILURES` | `5` | Status polls in a row that may fail (a timeout, a refused connection, an error reply, or a reply whose body can't be read) before the worker gives up on a running print. A successful poll resets the count. Same rules as above. |
 | `MOONRAKER_POLL_MS` | `2000` | Time between Moonraker status polls during a print. Same rules as above. Read only outside Compose: `docker-compose.yml` doesn't pass it to the worker. |
 
@@ -226,25 +228,23 @@ Two more rules keep the check and the connection about the same place:
 
 A refused address gets a plain error, for example `Conveyor won't connect to 169.254.169.254: it is a link-local address, where cloud metadata services listen, not a printer on your network. If it really is your printer, add 169.254.169.254 to PRINTER_ADDRESS_ALLOW.` Saving answers `400` with it, and a job fails at the transport stage with it. To let a printer through, set `PRINTER_ADDRESS_ALLOW` on both the api and the worker (compose passes it to both).
 
-## Disk and Redis retention
+## Disk retention
 
-The worker removes what a finished job no longer needs, so `./data` and Redis don't grow with every print. It checks every hour, starting an hour after the worker starts, so a worker that keeps restarting never removes anything.
+The worker removes what a finished job no longer needs, so `./data` doesn't grow with every print. It checks every hour, starting an hour after the worker starts, so a worker that keeps restarting never removes anything.
 
 | What | Removed when |
 | --- | --- |
 | A job's folder, `./data/<jobId>/` (model and g-code downloads) | The job is done, failed or canceled and its history row hasn't changed for `CONVEYOR_RETENTION_DAYS` (30 days by default). The job page then says "Files removed after 30 days." in place of the download buttons, and the download links answer `410`; its history stays |
 | An upload, `./data/uploads/<uploadId>.stl` | It is older than `CONVEYOR_RETENTION_DAYS` (30 days by default) and no queued or running job uses it. Retrying a failed upload job after that needs the file uploaded again |
 | An unfinished upload write, `./data/uploads/<uploadId>.stl.part` | Its last write is more than an hour old (`ABANDONED_PART_AGE_MS` in `packages/worker/src/retention.ts`). The api writes the whole body to this file and renames it to `<uploadId>.stl` within seconds, so only a crash mid-write leaves one. Its age is measured on the reaper clock below, but never more than 24 hours behind the system clock (`PART_CLOCK_MAX_LAG_MS`). So after a long outage an abandoned write goes within a day, and a write in flight survives a system clock that jumps ahead by up to 24 hours. The very first run, with no stored reaper clock yet, removes no `.part` files at all; the next run catches up. Otherwise a jump of more than 25 hours can cut that one write short; the upload then fails with a 500 and can be sent again. Job folders and finished uploads keep the uncapped reaper clock, so a wrong system clock still never deletes them early. It is not counted from the first run, but nothing is removed while `CONVEYOR_RETENTION_DAYS` is `0` |
-| Redis `job:<id>` and `job:<id>:seq` (Redis mode) | 7 days after the job settles, whatever `CONVEYOR_RETENTION_DAYS` says; the job's history lives in SQLite |
-| BullMQ's record of a finished job | After 7 days |
 
-**Busy printers are refused.** Just before uploading, the worker asks the printer once whether it is free. If it is printing, paused, in error, or doesn't answer, the job fails with a plain note and nothing is uploaded. The check runs once, so it is not a lock. With the SQLite queue that's enough, because Conveyor itself never sends two jobs to one printer at once. In Redis mode each worker first takes a lock on the printer in Redis (`printer:<id>:lock`), holds it through the check, the upload and the whole print, and releases it when the print settles; a second job for that printer waits for it. The lock lasts 60 seconds and the worker renews it every 20, so a worker that dies frees the printer within a minute.
+**Busy printers are refused.** Just before uploading, the worker asks the printer once whether it is free. If it is printing, paused, in error, or doesn't answer, the job fails with a plain note and nothing is uploaded. The check runs once, so it is not a lock. That's enough, because Conveyor itself never sends two jobs to one printer at once.
 
 **Conveyor removes its old files from the printer.** Each job uploads its g-code as `conveyor-<jobId>.gcode`, so two jobs never share a file. Once a print settles (done, failed, or canceled on the printer itself), and while the worker still holds the printer, it lists the printer's files and deletes its own older ones, keeping the last `CONVEYOR_PRINTER_KEEP_FILES` (5 by default). Only jobs that got as far as the printer count; one that failed while slicing never put a file there.
 
 - **Only Conveyor's files:** a file is deleted only if its whole name is `conveyor-` followed by letters, digits, `-` or `_`, then `.gcode`, in the printer's top folder (Moonraker's `gcodes` root, Elegoo's `/local`). Your own files and folders are never touched. Anything with that name counts as Conveyor's, though: a `conveyor-*.gcode` you copied there by hand or queued in Moonraker's own job queue, or one a second Conveyor install sent to the same printer, can be deleted.
 - **Never the one printing:** the worker asks the printer what it has loaded first, and spares that file. If it can't tell, because the printer doesn't answer or says it's printing without naming a file, it deletes nothing.
-- **Left for later:** a job canceled in Conveyor, a job refused before it started, one whose start the printer never answered (which puts the printer on hold), and one that lost its Redis lock on the printer delete nothing. Their files can't pile up: a canceled or failed print that reached the printer takes one of the kept places, and a later job's cleanup deletes its file once it falls out of the last `CONVEYOR_PRINTER_KEEP_FILES`.
+- **Left for later:** a job canceled in Conveyor, a job refused before it started, and one whose start the printer never answered (which puts the printer on hold) delete nothing. Their files can't pile up: a canceled or failed print that reached the printer takes one of the kept places, and a later job's cleanup deletes its file once it falls out of the last `CONVEYOR_PRINTER_KEEP_FILES`.
 - **Failures don't fail the job:** a cleanup that can't finish is logged in the worker log, and the next job tries again.
 
 **Counted from the first run.** The worker records in the database when retention first ran (`retention:started_at` in the `meta` table). An item's age is counted from whichever is later: when the job finished or the upload was made, or that first run. So nothing that already existed when the worker first ran retention is removed until `CONVEYOR_RETENTION_DAYS` after that. Ages are measured against a reaper clock kept in the same table. It never moves back, never passes the system clock, and moves only as fast as the running worker has itself measured with a monotonic timer, so a wrong system clock, a crash loop or a second worker can't bring deletion forward; after an outage it resumes from where it stopped, which only delays deletion. If the stored reaper clock is ahead of the system clock (an edited database, a clock that was set years ahead), that run removes nothing, logs it, and resets the reaper clock and the first-run time to now, so the 30-day count starts again. A stored reaper clock that is missing or unreadable is treated the same way, as a first run.
@@ -261,9 +261,8 @@ Every check has a `state` and a `says` line in plain words, such as "The uploads
 
 | Field | Values | Means |
 | --- | --- | --- |
-| `status` | `ok`, `degraded`, `down` | `down` (HTTP `503`) when the database or Redis doesn't answer. `degraded` (HTTP `200`) when no worker has checked in, no running worker has OpenSCAD and a slicer, any worker has stopped checking in, or the uploads folder can't take a file |
+| `status` | `ok`, `degraded`, `down` | `down` (HTTP `503`) when the database doesn't answer. `degraded` (HTTP `200`) when no worker has checked in, no running worker has OpenSCAD and a slicer, any worker has stopped checking in, or the uploads folder can't take a file |
 | `db` | `ok`, `down` | the api ran `SELECT 1` on the database |
-| `redis` | `ok`, `down` | Redis answered `PING` within 2 seconds; only with `CONVEYOR_QUEUE=redis` |
 | `uploads` | `ok`, `down` | the api wrote and removed a small `.health-<id>` file in the uploads folder just now. Each check first removes any such file over a minute old, which only an api that crashed mid-check leaves behind |
 | `workers` | one entry per worker: `id`, `state` (`ok`, `down`), `lastSeenSecondsAgo`, `engines` | each worker writes its own heartbeat to the database every 15 seconds, under `CONVEYOR_WORKER_ID` or else its host name (the container ID in Compose). Two workers run outside containers on the same machine share a host name, so give each its own `CONVEYOR_WORKER_ID`, or they overwrite one heartbeat. The api compares each heartbeat with its own clock, so the api and the workers must share one clock: run them on the same host, as Compose does, or keep their clocks in sync. A worker is `down` once its last heartbeat is over 45 seconds old, or dated more than 5 seconds in the future (a clock that was set back after it wrote); a running worker reads right again at its next heartbeat. A worker that stops cleanly, as on `docker compose up` after an upgrade, removes itself from the list; one that died drops off after a day without a heartbeat |
 | `engines` | `openscad`, `orca`, `prusa`: `ok`, `missing`, `stub` | whether that worker found each engine's binary (`OPENSCAD_BIN`, `ORCA_BIN`, `PRUSA_BIN`) at its last heartbeat. `stub` with `CONVEYOR_ENGINE_STUB=1` |
@@ -286,7 +285,7 @@ The worker logs one JSON line each time a job enters a stage, and one when the j
 | --- | --- | --- |
 | `conveyor_jobs_finished_total{state}` | counter | jobs in history that ended `done`, `failed` or `canceled` |
 | `conveyor_job_failures_total{stage}` | counter | failed jobs by the stage they failed in, or `unknown` |
-| `conveyor_jobs_live{state}` | gauge | jobs queued or running now: BullMQ's states (`waiting`, `active`, …) on Redis, Conveyor's (`queued`, `slicing`, …) on SQLite |
+| `conveyor_jobs_live{state}` | gauge | jobs queued or running now, by Conveyor's state (`queued`, `slicing`, …) |
 | `conveyor_workers_up` | gauge | workers whose heartbeat is fresh, as `/api/health/deep` judges it |
 | `conveyor_recent_stage_duration_seconds{stage,percentile}` | gauge | the median (`50`) and 95th percentile (`95`) of each stage's time over the last 500 done jobs. It is a moving window, so graph it as it is and never `rate()` it |
 | `conveyor_recent_stage_samples{stage}` | gauge | how many of those jobs timed that stage |
@@ -295,7 +294,7 @@ It answers `503` when the job queue can't be counted.
 
 Every service logs through Docker's `json-file` driver capped at 3 files of 10 MB, so logs can't fill a small SD card. `docker compose logs <service>` reads them.
 
-`docker compose stop` and `docker compose down` send SIGTERM. The api then stops taking requests, tells every open job page "server restarting" (WebSocket close code `1012`, so the page knows to reconnect and doesn't treat it as the job finishing), and exits within about a second. If it has not finished closing after 3 seconds, it exits anyway. The `web` container also stops in under a second. The `worker` stops taking jobs and releases the ones it is running. On the default SQLite queue, a job still modelling or slicing goes back to the queue and runs again on the next start. A g-code upload under way is left to finish, for up to the worker's 60 s grace period (`stop_grace_period`). A job already printing is left on the printer, and the next worker watches it to the end without sending the file again. An upload that outlasts the grace period is killed, and the job is then failed and its printer held ([Releasing a held printer](#releasing-a-held-printer)). On the Redis queue the worker waits for a running job to finish, for up to the same 60 s; then Docker kills it. That job is not run again: within a couple of minutes of the worker coming back, it's recorded as failed and shows in **Needs you**. BullMQ's stalled check fails it within about 30 seconds, and the reaper records it on its next sweep, which runs every minute. Its reason reads "the worker stopped before recording how this job ended; check the printer before you retry". Look at the printer before you retry it, since the print may already be on the bed. So the whole stack stops in about 3 seconds when idle, and in up to a minute during an upload (SQLite queue) or a running job (Redis queue).
+`docker compose stop` and `docker compose down` send SIGTERM. The api then stops taking requests, tells every open job page "server restarting" (WebSocket close code `1012`, so the page knows to reconnect and doesn't treat it as the job finishing), and exits within about a second. If it has not finished closing after 3 seconds, it exits anyway. The `web` container also stops in under a second. The `worker` stops taking jobs and releases the ones it is running. A job still modelling or slicing goes back to the queue and runs again on the next start. A g-code upload under way is left to finish, for up to the worker's 60 s grace period (`stop_grace_period`). A job already printing is left on the printer, and the next worker watches it to the end without sending the file again. An upload that outlasts the grace period is killed, and the job is then failed and its printer held ([Releasing a held printer](#releasing-a-held-printer)). So the whole stack stops in about 3 seconds when idle, and in up to a minute during an upload.
 
 ## Printer secrets and backups
 
@@ -336,7 +335,8 @@ What holds state, and what a backup needs:
 | The secrets key | `./data/secrets.key`, or `CONVEYOR_SECRETS_KEY` in `.env` | Decrypts printer credentials in the database. Keep it apart from database backups ([Printer secrets](#printer-secrets-and-backups)). |
 | `.env` | the checkout | The password, the signing secret and every setting. |
 | Uploads and job files | `./data/uploads`, `./data/<job id>/` | Uploaded STLs and each job's model and G-code. A job can be run again without them. |
-| The queue | the database, or the `conveyor_redis_data` volume with `CONVEYOR_QUEUE=redis` | Jobs waiting or running right now. Finished jobs are in the database. |
+| The queue | the database | Jobs waiting or running right now. Finished jobs are in the database too. |
+| The old Redis queue | the `conveyor_redis_data` volume | Only on an install that ran `CONVEYOR_QUEUE=redis` and hasn't yet started [the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue): the jobs its worker moves to SQLite on that first start. Once they're moved, nothing reads it. |
 | Caddy's state | the `conveyor_caddy_data` volume | Its local CA, certificates and Let's Encrypt account. Lose it and every device has to trust a new CA ([HTTPS on the LAN](#https-on-the-lan-trusting-caddys-local-ca)). |
 
 Never copy `conveyor.db` while the stack runs: the database is in WAL mode, so recent writes sit in `conveyor.db-wal` and a plain copy of the main file can be inconsistent.
@@ -372,7 +372,7 @@ docker compose up -d --wait
 
 Use the name of the backup you want. The old `-wal` and `-shm` files must go with the old database: SQLite would apply them to the restored one. The secrets key in use must be the one the backup was encrypted with, or the api and worker refuse to start with `[secrets] refusing to start`.
 
-With the default SQLite queue the queue is in the database, so a backup holds the jobs that were waiting when it was taken. They may have printed since. The `bun -e` step cancels every job in the restored database that hadn't reached a printer, so none prints again by itself; **Print again** on a job sends it once more. A job that had already reached its printer is left to the worker, which reads the printer's status or holds the printer, and never sends the file again. In Redis mode the database holds no queue, and the step cancels nothing.
+With the default SQLite queue the queue is in the database, so a backup holds the jobs that were waiting when it was taken. They may have printed since. The `bun -e` step cancels every job in the restored database that hadn't reached a printer, so none prints again by itself; **Print again** on a job sends it once more. A job that had already reached its printer is left to the worker, which reads the printer's status or holds the printer, and never sends the file again.
 
 ### Back up and restore everything
 
@@ -390,7 +390,7 @@ A full backup takes `./data` and both volumes at once, with the stack stopped:
 )
 ```
 
-`docker compose stop` takes about 3 seconds when no job is running, and up to a minute while a job is uploading to a printer (SQLite queue) or running (Redis queue) ([Health checks, logs and stopping](#health-checks-logs-and-stopping)). Take full backups when the printers are idle. The tarball is created `0600`: it holds Caddy's CA private key and the secrets key next to the database, so anyone who can read it can sign certificates your devices trust and decrypt the printer credentials.
+`docker compose stop` takes about 3 seconds when no job is running, and up to a minute while a job is uploading to a printer ([Health checks, logs and stopping](#health-checks-logs-and-stopping)). Take full backups when the printers are idle. The tarball is created `0600`: it holds Caddy's CA private key and the secrets key next to the database, so anyone who can read it can sign certificates your devices trust and decrypt the printer credentials.
 
 To restore it, on the same host or a new one with the same checkout and `.env`:
 
@@ -429,7 +429,7 @@ Compose also locks every container down:
 | `web` | all dropped | read-only | none |
 | `caddy` | all dropped, runs as `10002:10002` | read-only | the `caddy_data` and `caddy_config` volumes |
 | `caddy-init` | all dropped, then `CHOWN` and `DAC_READ_SEARCH`; runs once as `0:0` with no network, then exits | read-only | the `caddy_data` and `caddy_config` volumes |
-| `redis` (Redis mode only) | all dropped, runs as the image's `redis` user (`999:1000`) | read-only | the `redis_data` volume |
+| `redis` (only with the `redis` profile, for the move from the Redis queue) | all dropped, runs as the image's `redis` user (`999:1000`) | read-only | the `redis_data` volume |
 
 The four capabilities are the entrypoint's minimum: `CHOWN` and `DAC_READ_SEARCH` let the one-time `chown -R` change and walk a root-owned `./data` that already holds `0700` job directories, and `SETUID` and `SETGID` let `setpriv` switch to `10001`. The app itself has no effective capabilities, and `no-new-privileges` stops it gaining any. If you add a tool to the worker that writes outside `/data` and `/tmp`, it fails with `Read-only file system`: give it a `tmpfs` entry in `docker-compose.yml` rather than turning `read_only` off.
 
@@ -447,13 +447,13 @@ docker compose run --rm --no-deps --cap-add CHOWN --cap-add DAC_READ_SEARCH --en
 
 `-h` changes a symlink itself, never the file it points to, as `caddy-init` does.
 
-A Redis volume holding a root-owned file, for example after a backup was restored as root, stops Redis from starting, and Compose restarts it in a loop. Its log ends in a `Permission denied` whose wording depends on which file is root-owned, for example:
+Redis runs only for an old install's first start after [the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue). A Redis volume holding a root-owned file, for example after a backup was restored as root, stops it from starting, and Compose restarts it in a loop. Its log ends in a `Permission denied` whose wording depends on which file is root-owned, for example:
 
 - `Error moving temp append only file on the final destination: Permission denied`
 - `Fatal error: can't open the AOF manifest file appendonlydir/appendonly.aof.manifest for reading: Permission denied`
 - `Can't open or create append-only dir appendonlydir: Permission denied`
 
-Hand the volume back to `redis` once, then start the stack:
+The worker then can't reach Redis and refuses to start until it can. Hand the volume back to `redis` once, then start the stack:
 
 ```sh
 docker compose run --rm --no-deps --user 0 --cap-add CHOWN --cap-add DAC_READ_SEARCH --entrypoint chown redis -R 999:1000 /data
@@ -463,59 +463,50 @@ docker compose run --rm --no-deps --user 0 --cap-add CHOWN --cap-add DAC_READ_SE
 
 ## Switching the job queue
 
-`CONVEYOR_QUEUE` picks the queue jobs wait and run in: `sqlite` (the default), in the database, or `redis`, BullMQ on the `redis` service. The default stack doesn't start Redis. To run Redis mode, put both lines in `.env`:
+There is nothing to switch: SQLite is the only job queue, and `CONVEYOR_QUEUE=redis` stops the api and the worker at startup. An install that ran the Redis queue moves its jobs to SQLite once, on the worker's first start of the release that retires it ([Upgrading to the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue)).
+
+## Upgrading to the release that retires the Redis queue
+
+This release removes the Redis queue. SQLite is the only job queue, and the api and the worker refuse to start with `CONVEYOR_QUEUE=redis`. On its first start, before it takes any job, the worker moves the jobs still waiting or running in an old Redis queue to SQLite in one go, and records that it did. It never reads Redis again after that, and it leaves Redis itself untouched.
+
+**Who this applies to:** an install that ran `CONVEYOR_QUEUE=redis`. That includes every install from before [the SQLite queue became the default](#upgrading-to-the-release-with-the-sqlite-queue-as-the-default), which ran Redis without setting it. An install already on the SQLite queue upgrades as usual; remove `CONVEYOR_QUEUE` from `.env` if it's there. Its worker finds nothing to move, logs one warning (`no Redis queue to move: Redis can't be reached …`) if Redis isn't running, and never looks again.
+
+**Don't skip this release.** A later release removes the move. An install further behind must upgrade to this release first, let the worker move the queue, and only then go on to a newer one.
+
+1. **Take a full backup** on the release you're upgrading from ([Back up and restore everything](#back-up-and-restore-everything)). It holds the database and the `conveyor_redis_data` volume together, and restoring it is the only way to roll back. Upgrade while the printers are idle: a job that is still running when the old worker stops is failed by the move, not run again (step 4).
+2. **Update `.env`.** Remove `CONVEYOR_QUEUE=redis`. Keep `COMPOSE_PROFILES=redis` for now, or add it if it isn't there, so Compose starts Redis and the worker can read the queue on its first start.
+3. **Upgrade:** `git pull`, then `docker compose up -d --build --wait`.
+4. **Check the move** in `docker compose logs worker`. The worker logs one line, for example:
+
+   ```
+   moved the Redis queue to SQLite: 3 queued, 0 canceled, 1 failed (1 printer(s) held), 0 already in SQLite
+   ```
+
+   - **queued:** jobs that were waiting, including those held back for a busy or held printer and those in a paused queue. They are on the SQLite queue now, in their old order per printer, under **Jobs › On the belt**, and run as usual. A job for a held printer keeps waiting until you release the hold.
+   - **canceled:** jobs canceled while they waited. They never ran, and history shows them canceled.
+   - **failed:** jobs that were running when the old worker stopped, which fail with "the worker stopped before recording how this job ended; check the printer before you retry" and show in **Needs you**, and any job whose request couldn't be read, which fails with "its request couldn't be read when the Redis queue was moved to SQLite".
+   - **printer(s) held:** of those failed jobs, the ones that were sending to or printing on a printer hold that printer, with "the worker stopped while this job was sending to or printing on this printer, before the Redis queue was moved to SQLite; check the printer before releasing it". Check each held printer, since the print may be on the bed or still running, then choose **Release hold** on its card on the Printers page ([Releasing a held printer](#releasing-a-held-printer)).
+   - **already in SQLite:** jobs the database already had, left as they were.
+5. **Stop Redis.** Remove `COMPOSE_PROFILES=redis` from `.env`, then run `docker compose stop redis`. Compose still gives the worker `REDIS_URL`, but it never reads it again. Keep the `conveyor_redis_data` volume until you're sure you won't roll back; then `docker compose rm -f redis` and `docker volume rm conveyor_redis_data` delete it.
+
+**If the api or the worker refuses to start.** With `CONVEYOR_QUEUE=redis` still in `.env`, both stop at startup with "CONVEYOR_QUEUE=redis is no longer supported: the Redis queue was retired, and SQLite is the only job queue. …": remove the line (step 2). Otherwise the worker refuses when this install ran the Redis queue and it can't read that queue. It moves nothing until it has read the whole queue, so no job is half-moved. Compose restarts it with a growing delay, so `--wait` fails, `docker compose ps` shows the worker `restarting`, and `docker compose logs worker` repeats one of:
 
 ```
-CONVEYOR_QUEUE=redis
-COMPOSE_PROFILES=redis
+refusing to start: this install ran the Redis queue, and its jobs haven't been moved to SQLite yet, but REDIS_URL is unset. Start Redis once (docker compose --profile redis up -d redis), then start the worker again (docs/self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue)
 ```
 
-`COMPOSE_PROFILES=redis` makes every `docker compose` command include the `redis` service. Neither queue can see the other's jobs, so switch with both queues empty:
-
-1. Stop new jobs: don't submit any, and wait until **Jobs › On the belt** is empty. A job that's printing must finish or be canceled first.
-2. Stop the stack (`docker compose stop`), add or remove those two lines in `.env`, and start it again (`docker compose up -d --wait`).
-
-Job history, printers and profiles live in the database in both modes, so they carry over.
-
-The worker checks the other queue before it runs anything. If jobs are still waiting or running there, it refuses to start and logs how many:
-
 ```
-refusing to start: 3 job(s) are still waiting or running in the redis queue, and CONVEYOR_QUEUE=sqlite would never run them. Set CONVEYOR_QUEUE=redis again and let them finish or cancel them, then switch
+refusing to start: this install ran the Redis queue, and its jobs haven't been moved to SQLite yet, but Redis can't be reached (…). Start Redis once (docker compose --profile redis up -d redis), then start the worker again (docs/self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue)
 ```
 
-In `sqlite` mode, an install that has run the Redis queue must reach Redis and find it empty before the worker starts. If Redis isn't running, the worker refuses instead of guessing:
+- **`REDIS_URL is unset`:** the worker runs outside Compose, or an override file removed the variable. Set `REDIS_URL` for the worker to the Redis the old release used (Compose's is `redis://redis:6379`) and start it again.
+- **`Redis can't be reached (…)`:** Redis isn't running, usually because `COMPOSE_PROFILES=redis` is missing from `.env`. Run `docker compose --profile redis up -d redis`, then `docker compose up -d --wait`. The worker reads the queue and logs the line from step 4; go on with step 5. If Redis itself doesn't start, `docker compose logs redis` says why; a root-owned file in its volume is covered under [Containers run as uid 10001](#containers-run-as-uid-10001).
 
-```
-refusing to start: this install ran the redis queue before, and Redis can't be reached (getaddrinfo ENOTFOUND redis), so the worker can't check it for jobs CONVEYOR_QUEUE=sqlite would never run. Start Redis once (docker compose --profile redis up -d) so the worker can check it, or set CONVEYOR_QUEUE=redis to keep the Redis queue
-```
-
-`docker compose --profile redis up -d --wait` starts Redis next to the rest. The worker's next try finds the queue empty, records that this install now runs the SQLite queue, and starts. From then on it doesn't need Redis, so `docker compose stop redis` is safe: it still counts Redis's jobs whenever Redis answers, and starts with a warning when Redis isn't running. A fresh install has never run Redis and starts without it.
-
-Compose restarts the worker after each refusal, with a growing delay, so it shows as restarting and the message repeats in `docker compose logs worker`. The api keeps running in the new mode meanwhile and still accepts jobs, which wait in the new queue. Those block the way back: the old mode's worker counts them and refuses in turn. So don't submit jobs until the switch has finished. If some were submitted, cancel them before switching back. After a switch to `sqlite`, they're under **Jobs › On the belt**, and the api cancels a queued job with no worker running. After a switch to `redis`, a queued job doesn't show anywhere until a worker takes it, so cancel it by id with `POST /api/jobs/<id>/cancel`. With a login set, that call needs your session, so run it from the browser you're signed in with: on any Conveyor page, open the developer console and run `fetch("/api/jobs/<id>/cancel", { method: "POST" })`. The id is the `job=` value in Make's address after Print. Then set the old value back, let the old queue's jobs finish or cancel them, and switch again.
+**Rolling back** is only possible by restoring the backup from step 1. Once jobs have run on SQLite, the previous release would run the Redis queue's jobs again, because its Redis volume still holds them. To go back, stop the stack, check out the release you upgraded from, and restore the full backup and the `.env` saved with it ([Back up and restore everything](#back-up-and-restore-everything)).
 
 ## Upgrading to the release with the SQLite queue as the default
 
-This release makes the SQLite queue the default and leaves Redis out of the default stack. Every install from an earlier release ran the Redis queue, unless its `.env` set `CONVEYOR_QUEUE=sqlite`. The worker refuses to start until it has checked Redis, so upgrading doesn't lose a queued job. The one exception is an install whose worker never finished a job and has run for less than an hour: step 1 below, an empty belt, covers it. Choose one path before you upgrade.
-
-**Keep the Redis queue.** Add both lines to `.env`, then upgrade as usual:
-
-```
-CONVEYOR_QUEUE=redis
-COMPOSE_PROFILES=redis
-```
-
-**Move to the SQLite queue.**
-
-1. On the old release, stop submitting jobs and wait until **Jobs › On the belt** is empty.
-2. Upgrade with `git pull`, then `docker compose up -d --build`, without `--wait`. The worker is expected to refuse to start here, because Redis is no longer started and it can't check it, so `--wait` would report the restarting worker as a failure.
-3. Run `docker compose --profile redis up -d --wait` once. The worker finds Redis empty and starts on the SQLite queue. Then `docker compose stop redis`.
-4. If the worker says jobs are still waiting in Redis, add the two lines above, let them finish, remove the lines and repeat from step 2.
-
-The Redis volume, `conveyor_redis_data`, is no longer used. Keep it until you're sure you won't roll back.
-
-**Already on the SQLite queue** (`CONVEYOR_QUEUE=sqlite` in `.env`): remove `CONVEYOR_QUEUE_UNSTABLE`, which is no longer read. If the worker still asks for Redis, its database has no job events from the last week: run step 3 once.
-
-**To roll back** to the previous release, add the two Redis lines to `.env` first, since the previous release's default is Redis. The previous release refuses `CONVEYOR_QUEUE=sqlite` without `CONVEYOR_QUEUE_UNSTABLE=1`. To upgrade again after a rollback, empty the belt first and follow the same steps: with Redis running, the worker counts its jobs and refuses while any are waiting.
+That release made the SQLite queue the default and let an install either keep the Redis queue or move to SQLite by emptying it first. Neither choice exists any more: the Redis queue is retired, and the worker moves an old Redis queue's jobs to SQLite itself. Whether you upgrade from that release or an earlier one, follow [Upgrading to the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue). `CONVEYOR_QUEUE_UNSTABLE` is no longer read; remove it from `.env`.
 
 ## Upgrading to the release that retires MOONRAKER_API_KEY
 
@@ -529,30 +520,31 @@ Breaking change: the API now answers only to `localhost`, `127.0.0.1`, `[::1]`, 
 
 ## Upgrading to a release with retention
 
-The first worker that runs retention removes nothing. It records the time instead, and job folders and uploads older than `CONVEYOR_RETENTION_DAYS` (default 30) start being removed 30 days after the upgrade ([Disk and Redis retention](#disk-and-redis-retention)). To keep everything, set `CONVEYOR_RETENTION_DAYS=0` before upgrading. Redis job snapshots and BullMQ's finished-job records expire after 7 days from the upgrade on; the job history in SQLite is untouched.
+The first worker that runs retention removes nothing. It records the time instead, and job folders and uploads older than `CONVEYOR_RETENTION_DAYS` (default 30) start being removed 30 days after the upgrade ([Disk retention](#disk-retention)). To keep everything, set `CONVEYOR_RETENTION_DAYS=0` before upgrading. The job history in SQLite is untouched.
 
 ## Upgrading from v0.1.x
 
-v0.1.4 is the last tagged release. Upgrading from it to the current release crosses every change below at once, so do them in this order:
+v0.1.4 is the last tagged release. Upgrading from it crosses every change below at once, so do them in this order:
 
-1. **Resume a paused queue.** Run `docker compose exec redis redis-cli HGET bull:conveyor-jobs:meta paused`. If it prints `1`, resume the queue first ([Upgrading from BullMQ 5](#upgrading-from-bullmq-5-v014-and-earlier)).
-2. **Take a full backup** while the stack is still on Redis 7 ([Back up and restore everything](#back-up-and-restore-everything)). It is the only way back: Redis 8 rewrites the queue volume in a form Redis 7 can't read.
-3. **Update `.env`.** v0.1.4 had no login, and the api now refuses to start without one. Add `CONVEYOR_PASSWORD` and `CONVEYOR_AUTH_SECRET` ([First run](#first-run), step 3), and copy any new lines from `.env.example`. v0.1.4 also ran the Redis queue, which is no longer the default. To keep it, add `CONVEYOR_QUEUE=redis` and `COMPOSE_PROFILES=redis`. To move to SQLite instead, wait until v0.1.4's **Monitor** shows no jobs, then follow [the SQLite queue upgrade](#upgrading-to-the-release-with-the-sqlite-queue-as-the-default) at step 8.
+1. **Resume a paused queue.** Run `docker compose exec redis redis-cli HGET bull:conveyor-jobs:meta paused`. If it prints `1`, resume the queue first ([Upgrading from BullMQ 5](#upgrading-from-bullmq-5-v014-and-earlier)): the worker can't move a paused v0.1.4 queue's jobs to SQLite.
+2. **Take a full backup** while the stack is still on v0.1.4 ([Back up and restore everything](#back-up-and-restore-everything)). It is the only way back: Redis 8 rewrites the queue volume in a form Redis 7 can't read, and once jobs have run on SQLite, v0.1.4 would run its Redis jobs again.
+3. **Update `.env`.** v0.1.4 had no login, and the api now refuses to start without one. Add `CONVEYOR_PASSWORD` and `CONVEYOR_AUTH_SECRET` ([First run](#first-run), step 3), and copy any new lines from `.env.example`. v0.1.4 ran the Redis queue, which is retired: add `COMPOSE_PROFILES=redis`, so Redis starts and the worker can move its jobs to SQLite on its first start, and don't set `CONVEYOR_QUEUE`.
 4. **Keep LAN access if you had it.** v0.1.4 published ports 80 and 443 on every interface; now Caddy listens on `127.0.0.1` only. To reach Conveyor from other devices again, set `CONVEYOR_BIND` ([Network exposure](#network-exposure)).
 5. **Move a custom hostname out of the `Caddyfile`.** If you replaced `localhost` in it, put that name in `CONVEYOR_DOMAIN` and run `git checkout Caddyfile`, or the next step stops on a conflict.
-6. **Get the new code:** `git pull && git submodule update --init`.
+6. **Get the new code:** `git pull && git submodule update --init`. Go no further than the release that retires the Redis queue, since a later one no longer moves it ([Upgrading to the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue)).
 7. **Recreate the network:** `docker compose down`. Never add `-v`, which deletes the volumes. The fixed network for Caddy's address can't be applied to the old one ([Failed logins](#failed-logins-and-the-client-address)).
-8. **Start:** `docker compose up -d --build --wait` if you kept Redis. If you're moving to SQLite, run `docker compose up -d --build` without `--wait`, then `docker compose --profile redis up -d --wait` once, then `docker compose stop redis`.
-9. **Check the one-time steps in the logs:** `docker compose logs api worker caddy-init` should show `conveyor: /data is not owned by 10001:10001, changing its owner once`, `caddy-init: <n> paths handed to 10002:10002`, and `[secrets] generated a new key` if you didn't set `CONVEYOR_SECRETS_KEY`. Back that new `./data/secrets.key` up.
-10. **Sign in** at your Conveyor address with `CONVEYOR_PASSWORD`, and check the printers and history are there.
+8. **Start:** `docker compose up -d --build --wait`.
+9. **Check the one-time steps in the logs:** `docker compose logs api worker caddy-init` should show `conveyor: /data is not owned by 10001:10001, changing its owner once`, `caddy-init: <n> paths handed to 10002:10002`, `moved the Redis queue to SQLite: …`, and `[secrets] generated a new key` if you didn't set `CONVEYOR_SECRETS_KEY`. Back that new `./data/secrets.key` up. What the move's counts mean, and the printers it may hold, are in [the Redis queue upgrade](#upgrading-to-the-release-that-retires-the-redis-queue), step 4.
+10. **Stop Redis:** remove `COMPOSE_PROFILES=redis` from `.env` and run `docker compose stop redis`.
+11. **Sign in** at your Conveyor address with `CONVEYOR_PASSWORD`, and check the printers and history are there.
 
-**To roll back**, stop the stack, check out `v0.1.4`, restore the full backup from step 2, then `docker compose up -d --build`. The sections below say why each step exists: [encrypted printer secrets](#upgrading-and-rolling-back), [Redis 8](#upgrading-from-redis-7-v014-and-earlier), [uid 10001](#containers-run-as-uid-10001).
+**To roll back**, stop the stack, check out `v0.1.4`, restore the full backup from step 2 and the `.env` saved with it, then `docker compose up -d --build`. The sections below say why each step exists: [encrypted printer secrets](#upgrading-and-rolling-back), [Redis 8](#upgrading-from-redis-7-v014-and-earlier), [uid 10001](#containers-run-as-uid-10001).
 
 ## Upgrading from BullMQ 5 (v0.1.4 and earlier)
 
-This applies only to the Redis queue, and only if the job queue was paused. Conveyor never pauses it itself, so a pause comes from someone running `pause()` or a BullMQ admin tool by hand.
+This applies only if the job queue was paused. Conveyor never pauses it itself, so a pause comes from someone running `pause()` or a BullMQ admin tool by hand.
 
-Resume a paused queue before upgrading from v0.1.4 or earlier: the next release moves from BullMQ 5 to BullMQ 6 (#267). BullMQ 5 keeps the jobs of a paused queue in a separate list that BullMQ 6 no longer reads. So after the upgrade, every job that was waiting in that queue is invisible to the job lists until the queue is resumed, whether it was added before or during the pause. That means `/api/jobs/active` leaves those jobs out, and deleting a printer or profile doesn't count them as in use.
+Resume a paused queue while the stack still runs v0.1.4 or earlier. Those releases use BullMQ 5, which keeps the jobs of a paused queue in a separate list. BullMQ 6, which the worker uses to read the old queue when it [moves it to SQLite](#upgrading-to-the-release-that-retires-the-redis-queue), no longer reads that list, so those jobs would not be moved, and the worker never reads Redis again.
 
 Check before upgrading. This prints `1` when the queue is paused and nothing when it isn't:
 
@@ -560,37 +552,17 @@ Check before upgrading. This prints `1` when the queue is paused and nothing whe
 docker compose exec redis redis-cli HGET bull:conveyor-jobs:meta paused
 ```
 
-If it prints `1`, resume it from the api container. The same command works on either side of the upgrade, as long as Redis is running: after the upgrade that means `COMPOSE_PROFILES=redis` in `.env`, or `docker compose --profile redis up -d redis` first. A queue resumed after the upgrade gets its jobs back:
+If it prints `1`, resume it from the api container, still on the old release:
 
 ```bash
 docker compose exec -w /app/packages/api api bun -e 'const { Queue } = await import("bullmq"); const { Redis } = await import("ioredis"); const connection = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: null }); const q = new Queue("conveyor-jobs", { connection }); await q.resume(); console.log("paused:", await q.isPaused()); await q.close(); connection.disconnect();'
 ```
 
-It prints `paused: false` when it's done.
+It prints `paused: false` when it's done. If you already upgraded with the queue paused, the paused jobs stay in Redis and aren't moved: restore the full backup on the old release, resume the queue, and upgrade again.
 
 ## Upgrading from Redis 7 (v0.1.4 and earlier)
 
-The release after v0.1.4 moves the compose `redis` service from `redis:7-alpine` to `redis:8-alpine`. The upgrade is one-way. Redis 8 reads the volume Redis 7 left, but once Redis 8 rewrites its append-only file, which it does on its own as the file grows, Redis 7 refuses the volume (`Can't handle RDB format version 15`) and the stack stays down. **You can't roll back to Redis 7 without a backup of `redis_data` taken before the upgrade.**
-
-Back up the volume first, while the stack is still on Redis 7:
-
-```bash
-docker compose stop api worker redis
-docker run --rm -v conveyor_redis_data:/data:ro -v "$PWD":/backup alpine \
-  tar -C /data -czf /backup/redis_data-before-8.tgz .
-```
-
-Then upgrade as usual (`docker compose up -d --build`). With `COMPOSE_PROFILES=redis` set, Redis 8 starts on the same volume and queued jobs are kept. On the SQLite path, Redis 8 runs only for the worker's one-time check ([the SQLite queue upgrade](#upgrading-to-the-release-with-the-sqlite-queue-as-the-default)).
-
-To go back to Redis 7, restore that backup and pin the old image. Stop the stack, empty the volume and unpack the backup:
-
-```bash
-docker compose stop api worker redis
-docker run --rm -v conveyor_redis_data:/data -v "$PWD":/backup alpine \
-  sh -c 'find /data -mindepth 1 -delete && tar -C /data -xzf /backup/redis_data-before-8.tgz'
-```
-
-Set the `redis` service's `image:` back to `redis:7-alpine` and run `docker compose up -d`. Anything queued after the backup is lost.
+The release after v0.1.4 moved the compose `redis` service from `redis:7-alpine` to `redis:8-alpine`, which now starts only for the worker's first start, to move the queue. The change is one-way. Redis 8 reads the volume Redis 7 left, but once it rewrites its append-only file, which it does on its own as the file grows, Redis 7 refuses the volume (`Can't handle RDB format version 15`). The full backup taken on v0.1.4 ([Upgrading from v0.1.x](#upgrading-from-v01x), step 2) holds the volume as Redis 7 wrote it, so restoring it on a `v0.1.4` checkout, whose compose file runs `redis:7-alpine`, is the way back.
 
 The volume is `conveyor_redis_data` because the compose project is named `conveyor`; `docker volume ls` shows it.
 
@@ -600,13 +572,17 @@ Redis 8's image loads four add-on modules on start (RedisBloom, RediSearch, Redi
 
 Conveyor holds a printer when it can't tell whether a job started on it:
 
-- **Any queue:** the printer didn't answer the print start (`MOONRAKER_START_TIMEOUT_MS`, `ELEGOO_START_TIMEOUT_MS`). The job fails with "The
+- The printer didn't answer the print start (`MOONRAKER_START_TIMEOUT_MS`, `ELEGOO_START_TIMEOUT_MS`). The job fails with "The
   printer didn't answer the print start, so it may have started", and the printer is held.
-- **SQLite queue only:** a worker stopped while it was sending a job to the printer, a worker restarted
+- A worker stopped while it was sending a job to the printer, a worker restarted
   mid-print and couldn't reconnect, the printer never confirmed a cancel, or the job settled during upload
   before the printer confirmed it. The printer is held with a reason ending "check the printer before releasing
   it", and the job fails with the same reason, except that a settle during upload which already carried its own
   error keeps that error.
+- A job was sending to or printing on the printer when an old Redis queue's worker stopped, and the new worker
+  moved that queue to SQLite ([Upgrading to the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue)).
+  The printer is held with "the worker stopped while this job was sending to or printing on this printer, before
+  the Redis queue was moved to SQLite; check the printer before releasing it".
 
 While a printer is held, no other job is sent to it: a new one is refused, and one already queued waits, its page saying "The printer is on hold", until you release it. Check the printer, stop or remove anything it should not be printing, then choose **Release hold**
 on its card on the Printers page. To release it from a shell instead, log in first if authentication is on
@@ -632,7 +608,7 @@ certificate, add `-k` or trust its root ([HTTPS on the LAN](#https-on-the-lan-tr
 `bun run dev:api` reads the same variables from your shell. Export `CONVEYOR_PASSWORD` and `CONVEYOR_AUTH_SECRET`, or `CONVEYOR_AUTH=disabled`, before you start it. Over plain HTTP, also set `CONVEYOR_COOKIE_INSECURE=1` so the browser keeps the session cookie. Outside Compose, set these for both the api and the worker, with absolute paths, because `dev:api` and `dev:worker` each run in their own package folder and a relative path would give them separate databases and secrets keys:
 
 - `DATA_DIR` and `DB_PATH` default to `/data` and `/data/conveyor.db`, and the folder isn't created for you: `mkdir -p data`, then `DATA_DIR="$PWD/data" DB_PATH="$PWD/data/conveyor.db"` from the repo root.
-- `REDIS_URL` is needed only with `CONVEYOR_QUEUE=redis`. It defaults to `redis://redis:6379`, the Compose service name; point it at your Redis, for example `redis://127.0.0.1:6379`. On the default SQLite queue leave it unset.
+- Leave `REDIS_URL` unset. Only the worker reads it, once, to move the queue of an install that ran the Redis queue ([Upgrading to the release that retires the Redis queue](#upgrading-to-the-release-that-retires-the-redis-queue)); for such a database, point it at that Redis, for example `redis://127.0.0.1:6379`, for the worker's first start.
 - `CONVEYOR_PROFILES_ROOT` defaults to `/profiles`; set it to `"$PWD/profiles"` so the worker finds the bundled profiles.
 - `CONVEYOR_SEED_DEMO_PRINTERS=1` gives a new database two demo printers, "Garage Klipper" and "Elegoo Neptune", pointed at `127.0.0.1`. The tests and the visual stack set it. Leave it unset outside development: without it, a new database gets no printers. It never adds printers to a database that has been opened before.
 

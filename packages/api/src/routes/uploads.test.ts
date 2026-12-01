@@ -148,6 +148,11 @@ describe("POST /uploads", () => {
     });
     expect(res.status).toBe(406);
   });
+
+  test("a multipart body with no parts is a 400", async () => {
+    const res = await fetch(`${base}/uploads`, { method: "POST", body: new FormData() });
+    expect([res.status, await res.json()]).toEqual([400, { error: "no file in multipart body" }]);
+  });
 });
 
 describe("POST /uploads when storage fails", () => {
