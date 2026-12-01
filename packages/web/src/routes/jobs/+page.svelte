@@ -56,8 +56,8 @@
     root.querySelector<HTMLElement>(`[data-id="${CSS.escape(chosen ?? "")}"]`)?.focus();
   }
 
-  async function retry() {
-    announce(...(await retryRow(current)));
+  async function retry(row: Row | undefined = current) {
+    announce(...(await retryRow(row)));
     await view.refresh().catch(view.markDown);
   }
 
@@ -119,7 +119,7 @@
   {#if !loaded}<JobsState kind="loading" {filter} />{:else if down}<JobsState kind="down" {filter} retry={reload} />{/if}
   {#if loaded && !down && !rows.length}<JobsState kind="empty" {filter} today={since !== undefined} />
   {:else if rows.length}
-    <div class={waited ? "lands" : "enter"}><JobList {groups} selected={current?.id} pick={(id) => (chosen = id)} /></div>
+    <div class={waited ? "lands" : "enter"}><JobList {groups} selected={current?.id} pick={(id) => (chosen = id)} retry={(row) => void retry(row)} /></div>
     {#if more && filter !== "live"}<button class="btn older" type="button" aria-busy={fetching} on:click={older}>{fetching ? "Loading older jobs…" : "Show older jobs"}</button>{/if}
     {#if $singleKeyShortcuts}<p class="keys"><kbd>J</kbd> <kbd>K</kbd> move <kbd>↵</kbd> open <kbd>C</kbd> cancel <kbd>R</kbd> retry <kbd>/</kbd> filter</p>{/if}
   {/if}

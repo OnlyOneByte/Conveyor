@@ -71,13 +71,18 @@
 </label>
 {#if error}
   <div class="fail">
-    <Notice tone="err" title="The file didn't upload" role="alert" stamp={picks}>
-      <span id="upload-error" slot="message">{error}</span>
-      <ErrorDetails detail={why} />
-      <svelte:fragment slot="action">
-        {#if why && last}<button class="btn" type="button" on:click={() => take(last)}>Try again</button>{/if}
-      </svelte:fragment>
-    </Notice>
+    {#if why && last}
+      <Notice tone="err" title="The file didn't upload" role="alert" stamp={picks}>
+        <span id="upload-error" slot="message">{error}</span>
+        <ErrorDetails detail={why} />
+        <button class="btn" type="button" slot="action" on:click={() => take(last)}>Try again</button>
+      </Notice>
+    {:else}
+      <Notice tone="err" title="The file didn't upload" role="alert" stamp={picks}>
+        <span id="upload-error" slot="message">{error}</span>
+        <ErrorDetails detail={why} />
+      </Notice>
+    {/if}
   </div>
 {/if}
 {#if ready && file}

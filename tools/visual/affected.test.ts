@@ -155,6 +155,8 @@ test("one page's change captures only the scenes that reach it", () => {
   for (const scene of [
     "jobs-row-lands-wide",
     "jobs-row-lands-reduced",
+    "jobs-failed-retry-wide",
+    "jobs-failed-retry-phone",
     "jobs-row-revisit",
     "jobs-row-filter",
   ])

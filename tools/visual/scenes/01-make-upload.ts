@@ -87,6 +87,7 @@ export const scenes: Scene[] = [
       { upload: "input[type=file]", name: "notes.stl", text: "not a model" },
       { waitFor: ".up [role=alert] >> text=the file isn't an STL model." },
       { absent: ".up .notice button" },
+      { absent: ".up .notice .act" },
     ],
   },
 ];

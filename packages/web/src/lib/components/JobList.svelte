@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { Group } from "#lib/jobs-list.js";
+  import type { Group, Row } from "#lib/jobs-list.js";
   import { rowKey } from "#lib/shortcuts.js";
   import JobRow from "./JobRow.svelte";
 
   export let groups: Group[];
   export let selected: string | undefined;
   export let pick: (id: string) => void;
+  export let retry: ((row: Row) => void) | null = null;
 
   let list: HTMLElement;
 
@@ -28,7 +29,7 @@
 <div class="list" role="presentation" bind:this={list} on:focusin={focus} on:keydown={move}>
   {#each groups as g (g.title)}
     <h2>{g.title} · {g.rows.length}</h2>
-    <ul aria-label={g.title}>{#each g.rows as row (row.id)}<JobRow {row} selected={row.id === selected} />{/each}</ul>
+    <ul aria-label={g.title}>{#each g.rows as row (row.id)}<JobRow {row} selected={row.id === selected} {retry} />{/each}</ul>
   {/each}
 </div>
 

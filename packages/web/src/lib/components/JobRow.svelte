@@ -3,15 +3,17 @@
 
   export let row: Row;
   export let selected = false;
+  export let retry: ((row: Row) => void) | null = null;
 
   $: label = [row.name, row.printer && `on ${row.printer}`, row.status, row.time]
     .filter(Boolean)
     .join(", ");
   $: more = [row.why && `why-${row.id}`, row.note && `note-${row.id}`].filter(Boolean).join(" ");
+  $: can = Boolean(retry && row.state === "failed" && row.request);
 </script>
 
 <li>
-  <a class="row s-{row.state}" class:sel={selected} class:landed={row.landed} href="/jobs/{row.id}" tabindex={selected ? 0 : -1} data-id={row.id} aria-describedby={more || undefined}>
+  <a class="row s-{row.state}" class:sel={selected} class:landed={row.landed} class:can href="/jobs/{row.id}" tabindex={selected ? 0 : -1} data-id={row.id} aria-describedby={more || undefined}>
     <span class="sr">{label}</span>
     <span class="g" style="--p: {row.progress}" aria-hidden="true">{row.state === "done" ? "✓" : row.state === "failed" ? "!" : ""}</span>
     <span class="name">
@@ -23,6 +25,9 @@
     <span class="st" aria-hidden="true">{row.status}</span>
     <span class="tm" aria-hidden="true">{row.time}</span>
   </a>
+  {#if can}
+    <button class="btn again" type="button" tabindex={selected ? 0 : -1} aria-label="Retry {row.name}" on:click={() => retry?.(row)}>Retry</button>
+  {/if}
 </li>
 
 <style>
@@ -34,6 +39,10 @@
     color: var(--ink); text-decoration: none;
   }
   li:first-child .row { border-top: 0; }
+  li { position: relative; }
+  .row.can { padding-bottom: calc(var(--s2) * 2 + 32px); }
+  .again { position: absolute; left: calc(var(--s4) + 28px + var(--s3-5)); bottom: var(--s2); min-height: 32px; }
+  @media (pointer: coarse) { .row.can { padding-bottom: calc(var(--s2) * 2 + var(--tap)); } .again { min-height: var(--tap); } }
   @media (hover: hover) { .row:hover { background: var(--sunk); } }
   .row.sel { background: var(--sunk); box-shadow: inset 3px 0 0 var(--focus); }
   .row:focus-visible { outline-offset: -3px; }
@@ -80,5 +89,6 @@
     }
     .pr, .tm { display: none; }
     .st { text-align: right; }
+    .again { left: calc(var(--s3) + 24px + var(--s2-5)); }
   }
 </style>
