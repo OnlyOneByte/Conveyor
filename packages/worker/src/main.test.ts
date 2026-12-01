@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { openDb } from "@conveyor/shared/db";
+import { dbGetPrinterSecrets, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
 import { killGroup } from "@conveyor/shared/node";
 import { enqueueJob } from "@conveyor/shared/queue";
 import { startWorker } from "./main";
@@ -51,6 +51,36 @@ describe("the worker entry point on the sqlite queue", () => {
     const started = await startWorker(workerEnv({ WORKER_CONCURRENCY: "1" }));
     expect(started.mode).toBe("sqlite");
     await started.stop();
+  });
+
+  test("saves MOONRAKER_API_KEY on key-less Moonraker printers at its first start only", async () => {
+    dir = mkdtempSync(join(tmpdir(), "conveyor-worker-main-"));
+    const db = openDb(join(dir, "conveyor.db"), {});
+    dbUpsertPrinter(db, {
+      id: "mr",
+      transportId: "moonraker",
+      name: "mr",
+      address: "10.0.0.9:7125",
+    });
+    db.close();
+    const env = workerEnv({ WORKER_CONCURRENCY: "1", MOONRAKER_API_KEY: "env-key" });
+    await (await startWorker(env)).stop();
+    const after = openDb(join(dir, "conveyor.db"), {});
+    dbUpsertPrinter(after, {
+      id: "new",
+      transportId: "moonraker",
+      name: "new",
+      address: "10.0.0.8:7125",
+    });
+    after.close();
+    await (await startWorker(env)).stop();
+    const read = openDb(join(dir, "conveyor.db"), {});
+    try {
+      expect(dbGetPrinterSecrets(read, "mr")).toEqual({ ok: true, value: { apiKey: "env-key" } });
+      expect(dbGetPrinterSecrets(read, "new")).toEqual({ ok: true, value: undefined });
+    } finally {
+      read.close();
+    }
   });
 
   test("stop() waits for a SIGKILL still in its grace before it returns", async () => {

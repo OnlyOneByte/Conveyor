@@ -8,7 +8,7 @@ import { enableWal } from "./wal.js";
 
 export * from "./jobs.js";
 export * from "./metrics.js";
-export { dbGetPrinterSecrets, SecretsKeyError } from "./printer-secrets.js";
+export { dbGetPrinterSecrets, retireEnvMoonrakerKey, SecretsKeyError } from "./printer-secrets.js";
 export * from "./printers.js";
 export * from "./profiles.js";
 export * from "./retry-claims.js";

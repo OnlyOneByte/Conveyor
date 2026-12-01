@@ -51,12 +51,6 @@ const stats = (state: string, extra: Record<string, unknown> = {}) => ({
 
 describe("moonraker status", () => {
   test("follows printing and paused to complete, preferring the display progress, clamped", async () => {
-    const previousKey = process.env.MOONRAKER_API_KEY;
-    process.env.MOONRAKER_API_KEY = "k1";
-    cleanups.push(() => {
-      if (previousKey === undefined) delete process.env.MOONRAKER_API_KEY;
-      else process.env.MOONRAKER_API_KEY = previousKey;
-    });
     const { keys, handle } = printer([
       {
         ...stats("printing", { message: "layer 3" }),
@@ -72,7 +66,7 @@ describe("moonraker status", () => {
       { state: "printing", progress: 1, message: "paused" },
       { state: "done", progress: 1 },
     ]);
-    expect(keys).toEqual(["k1", "k1", "k1"]);
+    expect(keys).toEqual([null, null, null]);
   });
 
   test("ends canceled, or failed with the printer's message or a default", async () => {
@@ -192,7 +186,7 @@ describe("moonraker status", () => {
     await expect(statuses.next()).rejects.toThrow("moonraker status aborted");
   });
 
-  test("sends the printer's own key on every poll and on cancel, ahead of the worker's env key", async () => {
+  test("sends the printer's own key on every poll and on cancel", async () => {
     withEnv("MOONRAKER_API_KEY", "env-key");
     const { keys, handle } = printer([stats("printing"), stats("complete")]);
     const target = {
@@ -206,12 +200,13 @@ describe("moonraker status", () => {
     expect(keys).toEqual(["own", "own", "own"]);
   });
 
-  test("falls back to the worker's env key when the printer has none", async () => {
+  test("never sends the worker's env key, even to a printer with none of its own", async () => {
     withEnv("MOONRAKER_API_KEY", "env-key");
     const { keys, handle } = printer([stats("complete")]);
     const target = { id: "p1", transportId: "moonraker", address: handle.address };
     await collect(plugin.status(handle, undefined, target));
-    expect(keys).toEqual(["env-key"]);
+    await plugin.cancel?.(handle, target);
+    expect(keys).toEqual([null, null]);
   });
 
   test("gives up on a poll the printer never answers", async () => {

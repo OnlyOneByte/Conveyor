@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### MOONRAKER_API_KEY is retired (#860)
+
+- **What changes:** the worker no longer sends `MOONRAKER_API_KEY` to Moonraker printers that have no key of their own, so a printer pointed at a new host can't collect it.
+- **Upgrading:** nothing to do first. On its first start, the worker saves the key, encrypted, on each Moonraker printer without one, then stops reading it; remove it from `.env`. Save the key on printers you add later in Settings. Details in [docs/self-hosting.md](docs/self-hosting.md#upgrading-to-the-release-that-retires-moonraker_api_key).
+
 ### The SQLite job queue is the default (#19)
 
 - **What changes:** `CONVEYOR_QUEUE` defaults to `sqlite`. Jobs wait and run in the SQLite database, and the default stack no longer starts the `redis` service. `CONVEYOR_QUEUE_UNSTABLE` is gone.
