@@ -198,16 +198,20 @@ export const SHIPPED = [
 export const PRELOADS: Record<string, RegExp> = {
   "test-env": /test-env/,
   "--preload": /--preload\b/,
-  "bun -r": /\bbun\b[^\n]*?["'\s]-r["'\s=]/,
+  "--require": /--require\b/,
+  "--import": /--import\b/,
+  "bun -r": /\bbun\b[^\n;&|]*?[ \t"']-r["'\s=]/,
   BUN_OPTIONS: /\bBUN_OPTIONS\b/,
 };
+
+const joined = (text: string) => text.replace(/\\\r?\n/g, " ");
 
 export const devOnlyIn = (path: string, text = read(path)) => [
   ...Object.keys(DEV_ONLY)
     .filter((name) => new RegExp(`\\b${name}\\b`).test(text))
     .map((name) => `${path}: ${name}`),
   ...Object.entries(PRELOADS)
-    .filter(([, pattern]) => pattern.test(text))
+    .filter(([, pattern]) => pattern.test(joined(text)))
     .map(([name]) => `${path}: ${name}`),
 ];
 
