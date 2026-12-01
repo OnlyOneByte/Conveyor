@@ -20,6 +20,20 @@ const ascii = (head: Buffer) => {
 export const looksLikeStl = (head: Buffer, size: number = head.byteLength) =>
   binary(head, size) || ascii(head);
 
+const PART_LIMITS = new Set(["FST_PARTS_LIMIT", "FST_FIELDS_LIMIT", "FST_FILES_LIMIT"]);
+
+export const ONE_FILE = "the upload must be one file, with no other form fields";
+
+export const uploadLimits = (maxBytes: number) => ({
+  fileSize: maxBytes,
+  files: 1,
+  fields: 0,
+  parts: 1,
+});
+
+export const isPartLimit = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && PART_LIMITS.has(String(error.code));
+
 export function readFailure(error: unknown): 400 | 413 | null {
   if (error instanceof Error && "code" in error && error.code === "FST_REQ_FILE_TOO_LARGE")
     return 413;

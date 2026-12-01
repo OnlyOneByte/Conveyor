@@ -5,7 +5,14 @@ import { pipeline } from "node:stream/promises";
 import { type UploadSettings, uploadSettings } from "@conveyor/shared/uploads";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { closeAfterReply } from "./close-after.js";
-import { HEAD_BYTES, looksLikeStl, readFailure } from "./stl-check.js";
+import {
+  HEAD_BYTES,
+  isPartLimit,
+  looksLikeStl,
+  ONE_FILE,
+  readFailure,
+  uploadLimits,
+} from "./stl-check.js";
 import {
   realTimers,
   type Timers,
@@ -157,11 +164,12 @@ export async function registerUploadRoutes(
     let file: Awaited<ReturnType<typeof req.file>>;
     try {
       file = await Promise.race([
-        req.file({ limits: { fileSize: settings.maxBytes } }),
+        req.file({ limits: uploadLimits(settings.maxBytes) }),
         timer.expired,
       ]);
     } catch (error) {
       if (timedOut(error)) throw error;
+      if (isPartLimit(error)) return refuse(413, ONE_FILE);
       const status = readFailure(error);
       if (!status) throw error;
       return failed(status);
@@ -193,6 +201,7 @@ export async function registerUploadRoutes(
     } catch (error) {
       if (timedOut(error)) throw error;
       if (error instanceof FolderFull) return full();
+      if (error instanceof ClientRead && isPartLimit(error.cause)) return refuse(413, ONE_FILE);
       const status = error instanceof ClientRead ? readFailure(error.cause) : null;
       if (!status) throw error;
       return failed(status);

@@ -14,6 +14,7 @@ import { registerGeneratorRoutes } from "./routes/generators.js";
 import { redisPing, registerHealthRoutes } from "./routes/health.js";
 import { registerMetricsRoutes } from "./routes/metrics.js";
 import { registerPrinterHoldRoutes } from "./routes/printer-holds.js";
+import { uploadLimits } from "./routes/stl-check.js";
 import { registerUploadRoutes } from "./routes/uploads.js";
 import { frameworkErrors, registerSecurityHeaders } from "./security-headers.js";
 import { closeOnSignals, closeSocketsRestarting } from "./shutdown.js";
@@ -42,7 +43,7 @@ try {
 const app = Fastify({ logger: true, trustProxy, frameworkErrors });
 await app.register(websocket, { preClose: closeSocketsRestarting });
 closeOnSignals(app, { source: process, exit: (code) => process.exit(code) });
-await app.register(multipart, { limits: { fileSize: uploads.maxBytes } });
+await app.register(multipart, { limits: uploadLimits(uploads.maxBytes) });
 registerSecurityHeaders(app);
 registerErrorReplies(app);
 

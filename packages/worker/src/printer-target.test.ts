@@ -73,3 +73,17 @@ test("a printer a job heard from is marked seen and checked at that time", () =>
   markPrinterSeen(db, "p-seen", 42_000);
   expect(dbGetPrinter(db, "p-seen")).toMatchObject({ lastSeenAt: 42_000, lastCheckedAt: 42_000 });
 });
+
+test("hands the transport the address with its password, and the secrets without it", () => {
+  dbUpsertPrinter(db, {
+    id: "proxied",
+    transportId: "moonraker",
+    name: "proxied",
+    address: "http://admin:S3cret@10.0.0.7:7125",
+    secrets: { apiKey: "k" },
+  });
+  const target = resolvePrinterTarget(db, "proxied");
+  expect(target.address).toBe("http://admin:S3cret@10.0.0.7:7125");
+  expect(target.secrets).toEqual({ apiKey: "k" });
+  expect(dbGetPrinter(db, "proxied")?.address).toBe("http://10.0.0.7:7125");
+});

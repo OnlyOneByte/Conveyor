@@ -357,7 +357,10 @@ Callers import from `@conveyor/shared/db` only; the module split is not part of 
 
 ### Printers and profiles
 
-A `Printer` carries only `hasSecrets`. The secrets are sealed in `secrets_json`, read server-side only through
+A `Printer` carries only `hasSecrets`, and its `address` never holds a `user:pass@`: `dbUpsertPrinter` and
+`moveAddressUserinfo` (run by `openDb`) move that into the secrets as `addressAuth`, and the worker's
+`resolvePrinterTarget` puts it back into the address it hands the transport (`splitUserinfo` and
+`withUserinfo` in `address.ts`). The secrets are sealed in `secrets_json`, read server-side only through
 `dbGetPrinterSecrets`, and never serialized to clients.
 `Printer.allowedGenerators` is returned to clients so a form can round-trip it. `undefined` means no
 restriction, which is deliberately distinct from `[]`, an empty allowlist that permits nothing; a stored

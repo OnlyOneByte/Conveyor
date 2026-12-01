@@ -235,6 +235,10 @@ row cannot turn the whole list into a 500. The limits are `DEFAULT_TAIL`; tests 
 
 - These routes are the whole configuration surface: printers, profiles and the job history. A job names a
   printer and a profile directly, so there is no saved pairing to curate.
+- A `user:pass@` in a printer address is moved on write into the printer's encrypted secrets, as
+  `addressAuth`, and the address is stored and returned without it. Saving the address without it again keeps
+  the stored one; a new host or printer software drops it, like any other secret (#663). Opening the database
+  moves one left in an older row the same way.
 - Printer `secrets` are accepted on write and never returned on read; reads return `hasSecrets` instead,
   and a write answers only `{ ok: true }`.
 - A write's `secrets` is a patch, merged per key into what is stored (`dbUpsertPrinter`): a string sets that
@@ -356,6 +360,10 @@ the api's log into the worker's.
   `<uploadId>.stl.part`, never held in memory whole; only its first 4 KiB and its length are kept for the
   checks below. Anything that fails a check is removed before the reply:
   - **Size cap:** `MAX_UPLOAD_BYTES`, default 100 MiB. Only the multipart size-limit error is a 413.
+  - **One file, nothing else:** the body may hold one file part and no text fields (`uploadLimits` in
+    `stl-check.ts`: `files: 1`, `fields: 0`, `parts: 1`), so no text field is ever buffered in memory
+    outside the size cap. A text field before the file, or a body with only text fields, is a 413: "the
+    upload must be one file, with no other form fields". Parts after the file are skipped unread.
   - **Dropped connections:** a client that drops the connection mid-upload makes the stream fail; the
     handler removes the `.part`, gives back its folder-cap reservation, logs `upload <id> aborted by the client`
     and settles. Handlers resolve with nothing after sending, never with Fastify's `reply`, whose promise never

@@ -21,6 +21,22 @@ export function redactAddress(text: string): string {
   return text.replace(USERINFO, "$1***@");
 }
 
+const AUTHORITY_USERINFO = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)?([^/?#]*)@/i;
+const AUTHORITY_START = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
+
+export function splitUserinfo(address: string): { address: string; userinfo?: string } {
+  const match = address.match(AUTHORITY_USERINFO);
+  if (!match) return { address };
+  const stripped = `${match[1] ?? ""}${address.slice(match[0].length)}`;
+  return match[2] ? { address: stripped, userinfo: match[2] } : { address: stripped };
+}
+
+export function withUserinfo(address: string, userinfo: string | undefined): string {
+  if (!userinfo) return address;
+  const start = address.match(AUTHORITY_START)?.[0] ?? "";
+  return `${start}${userinfo}@${address.slice(start.length)}`;
+}
+
 function problem(why: string): Problem {
   return { kind: "invalid", why };
 }
