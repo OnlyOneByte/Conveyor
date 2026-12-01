@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { page } from "$app/state";
 
   const TABS = [
@@ -12,10 +13,35 @@
     { href: "/settings", label: "Settings", icon: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4" },
   ];
   export let bottom = false;
+  let nav: HTMLElement;
+  let held: HTMLAnchorElement | null = null;
+
+  function enter(event: FocusEvent) {
+    held = event.target instanceof HTMLAnchorElement ? event.target : null;
+  }
+
+  function leave(event: FocusEvent) {
+    if (event.relatedTarget || held?.checkVisibility()) held = null;
+  }
+
+  onMount(() => {
+    const phone = matchMedia("(max-width: 759px)");
+    const follow = () => {
+      const here = document.activeElement;
+      if (!held || nav.checkVisibility() || (here !== held && here !== document.body)) return;
+      const href = held.getAttribute("href");
+      held = null;
+      [...document.querySelectorAll<HTMLAnchorElement>("nav.tabs a")]
+        .find((link) => !nav.contains(link) && link.getAttribute("href") === href)
+        ?.focus();
+    };
+    phone.addEventListener("change", follow);
+    return () => phone.removeEventListener("change", follow);
+  });
   const on = (href: string, path: string) => (href === "/" ? path === "/" : path.startsWith(href));
 </script>
 
-<nav class="tabs" class:bottom aria-label="Main">
+<nav class="tabs" class:bottom aria-label="Main" bind:this={nav} on:focusin={enter} on:focusout={leave}>
   {#each TABS as tab (tab.href)}
     <a href={tab.href} aria-current={on(tab.href, page.url.pathname) ? "page" : undefined}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={tab.icon} /></svg>{tab.label}

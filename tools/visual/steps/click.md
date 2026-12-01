@@ -1,1 +1,1 @@
-`click` clicks the first match of its selector, waiting for it to be visible and enabled.
+`click` clicks the first match of its selector, waiting for it to be visible and enabled. With `at: [x, y]` it clicks that point inside the match's box instead of its centre: `nav-focus-follows` clicks `html` at the empty margin to blur a nav link without moving focus to anything else.

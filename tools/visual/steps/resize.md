@@ -1,0 +1,1 @@
+`resize` sets the viewport to the given width and height and waits a frame, so a scene can cross a breakpoint while the page is open, as `nav-focus-follows` does to shrink a desktop window while a header nav link has focus.
