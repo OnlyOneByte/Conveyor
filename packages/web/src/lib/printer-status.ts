@@ -97,14 +97,25 @@ export function printerCard(
   return card;
 }
 
-export function printersSummary(printers: CatalogPrinter[], active: JobView[]): string {
+export function printersSummary(
+  printers: CatalogPrinter[],
+  active: JobView[],
+  tones: PrinterTone[] = [],
+): string {
   const ids = new Set(printers.map((printer) => printer.id));
   const waiting = active.filter(
     (view) => view.state === "queued" && ids.has(view.printerId ?? ""),
   ).length;
-  const count = `${printers.length} ${printers.length === 1 ? "printer" : "printers"}`;
-  if (!waiting) return count;
-  return `${count} · ${waiting} ${waiting === 1 ? "job" : "jobs"} waiting`;
+  const many = (tone: PrinterTone) => tones.filter((t) => t === tone).length;
+  const [busy, offline] = [many("busy"), many("offline")];
+  return [
+    `${printers.length} ${printers.length === 1 ? "printer" : "printers"}`,
+    busy && `${busy} busy`,
+    offline && `${offline} offline`,
+    waiting && `${waiting} ${waiting === 1 ? "job" : "jobs"} waiting`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function limitsText(printer: CatalogPrinter, generators: Catalog["generators"]): string {
