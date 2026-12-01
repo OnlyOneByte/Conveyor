@@ -24,7 +24,7 @@ import { jobLog, logger } from "./logger.js";
 import { workerConcurrency } from "./mode.js";
 import { runJob, type TerminalRecord } from "./pipeline.js";
 import { filesToKeep, printerKeepFiles } from "./printer-files.js";
-import { printerLock, redisLockStore } from "./printer-lock.js";
+import { printerBusy, printerLock, redisLockStore } from "./printer-lock.js";
 import { markPrinterSeen, resolvePrinterTarget } from "./printer-target.js";
 import { resolveProfileForSlice } from "./profile.js";
 import { redisReaperDeps, startRedisReaper, WORKER_OPTIONS } from "./redis-reaper.js";
@@ -146,6 +146,7 @@ export function startRedisWorker(
 
   const holdWait = (req: JobRequest): HoldWaitDeps => ({
     held: (printerId) => printerHoldReason(db(), printerId),
+    busy: printerBusy(commands),
     canceled: async (jobId) => (await commands.exists(jobCancelKey(jobId))) === 1,
     settleCanceled: settleHeldCancel(db, publish, req),
     shownAs: async (jobId) => parseStatusEvent(await commands.get(jobSnapshotKey(jobId))),

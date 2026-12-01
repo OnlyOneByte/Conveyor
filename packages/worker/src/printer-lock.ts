@@ -51,6 +51,11 @@ export interface PrinterLockOptions {
 
 export const printerLockKey = (printerId: string) => `printer:${printerId}:lock`;
 
+export const printerBusy =
+  (redis: { exists(key: string): Promise<number> }) =>
+  async (printerId: string): Promise<boolean> =>
+    (await redis.exists(printerLockKey(printerId))) === 1;
+
 export const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
     if (signal.aborted) return resolve();

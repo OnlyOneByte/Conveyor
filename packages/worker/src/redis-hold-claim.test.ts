@@ -9,8 +9,9 @@ import { holdPrinter, releasePrinterHold } from "@conveyor/shared/queue";
 import { type Job, Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { dropsItsRedisKeys } from "../../shared/test/helpers/index.ts";
-import { holdWaitMessage } from "./hold-wait";
+import { BUSY_WAIT_MESSAGE, holdWaitMessage } from "./hold-wait";
 import { type RedisWorker, startRedisWorker } from "./index";
+import { printerLockKey } from "./printer-lock";
 
 const url = process.env.REDIS_URL;
 if (!url && process.env.CI)
@@ -47,7 +48,7 @@ async function until(check: () => Promise<boolean>, what: string, ms = 4_000): P
   }
 }
 
-async function heldJob() {
+async function heldJob(blocked: "held" | "busy" = "held") {
   if (!url) throw new Error("no redis");
   dir = mkdtempSync(join(tmpdir(), "conveyor-redis-hold-"));
   const env = { REDIS_URL: url, DB_PATH: join(dir, "conveyor.db"), DATA_DIR: dir };
@@ -57,10 +58,12 @@ async function heldJob() {
   queue = new Queue(name, { connection: { url } });
   const jobId = `test-${randomUUID()}`;
   const job: Job = await queue.add("job", REQUEST, { jobId });
-  holdPrinter(db, { printerId: "garage", jobId: "earlier", reason: HOLD, at: 1 });
   const made: string[] = [];
   const admin = new Redis(url);
   opened.push(admin);
+  if (blocked === "held")
+    holdPrinter(db, { printerId: "garage", jobId: "earlier", reason: HOLD, at: 1 });
+  else await admin.set(printerLockKey("garage"), "the job printing on it", "PX", 60_000);
   running = startRedisWorker(env, {
     queue: name,
     connect: (target, options) => {
@@ -78,6 +81,19 @@ async function heldJob() {
   await until(async () => (await job.getState()) === "delayed", "the job never waited");
   return { db, admin, job, jobId, made, snapshot, promote, connections: () => opened.length };
 }
+
+describe.skipIf(!url)("a printer busy with another job's print (real Redis)", () => {
+  test("keeps the job queued and shown waiting, off its worker slot, until the printer frees", async () => {
+    const { admin, job, jobId, made, snapshot, promote } = await heldJob("busy");
+    expect(made).toEqual([]);
+    expect(await snapshot()).toMatchObject({ state: "queued", message: BUSY_WAIT_MESSAGE });
+    await admin.del(printerLockKey("garage"));
+    await promote();
+    await until(async () => made.length > 0, "the job never ran once its printer was free");
+    expect(made).toEqual([join(dir, jobId)]);
+    expect(await job.getState()).not.toBe("delayed");
+  });
+});
 
 describe.skipIf(!url)("a hold placed after the API's 409 check (real Redis)", () => {
   test("keeps the job queued, shown waiting and unmodelled, until Release hold", async () => {
