@@ -190,6 +190,8 @@ export const DEV_ONLY: Record<string, string> = {
 
 export const SHIPPED = [
   "docker-compose.yml",
+  ".env.example",
+  "scripts/docker-entrypoint.sh",
   ...[...new Bun.Glob("packages/*/Dockerfile").scanSync({ cwd: ROOT })].sort(),
 ];
 
