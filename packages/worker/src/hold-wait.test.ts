@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { dbRecordJob, openDb } from "@conveyor/shared/db";
 import { DelayedError } from "bullmq";
-import { type HeldJob, type HoldWaitDeps, waitOutHold } from "./hold-wait";
+import { type HeldJob, type HoldWaitDeps, settleHeldCancel, waitOutHold } from "./hold-wait";
 
 function fakeJob(
   id: string,
@@ -135,4 +136,49 @@ test("a hold set again with a new reason refreshes the waiting message once", as
     "waiting: the printer is on hold (may have started)",
     "waiting: the printer is on hold (the stop wasn't confirmed)",
   ]);
+});
+
+const heldRequest = { generator: { id: "gen" }, printerId: "p1", profileId: "prof" };
+const stateOf = (db: ReturnType<typeof openDb>, id: string) =>
+  db.query("SELECT state FROM jobs WHERE id = ?").get(id);
+
+test("a held job canceled while it waits is written to history before canceled is announced", async () => {
+  const db = openDb(":memory:", {});
+  const announced: unknown[] = [];
+  const publish = async (jobId: string) => {
+    announced.push(stateOf(db, jobId));
+    return true;
+  };
+  await settleHeldCancel(() => db, publish, heldRequest)("j-held");
+  expect(announced).toEqual([{ state: "canceled" }]);
+  db.close();
+});
+
+test("a held job that already ended keeps its ending when a late cancel settles it", async () => {
+  const db = openDb(":memory:", {});
+  dbRecordJob(db, {
+    id: "j-failed",
+    generatorId: "gen",
+    printerId: "p1",
+    profileId: "prof",
+    state: "failed",
+  });
+  await settleHeldCancel(
+    () => db,
+    async () => false,
+    heldRequest,
+  )("j-failed");
+  expect(stateOf(db, "j-failed")).toEqual({ state: "failed" });
+  db.close();
+});
+
+test("a held cancel whose announce is refused leaves no history row of its own", async () => {
+  const db = openDb(":memory:", {});
+  await settleHeldCancel(
+    () => db,
+    async () => false,
+    heldRequest,
+  )("j-lost");
+  expect(stateOf(db, "j-lost")).toBeNull();
+  db.close();
 });

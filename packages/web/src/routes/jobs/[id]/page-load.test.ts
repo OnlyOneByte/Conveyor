@@ -21,6 +21,7 @@ function serving(history: unknown[], live: unknown): typeof fetch {
       if (path === `/api/jobs-history/${ID}`) {
         historyReads++;
         const next = answers.length > 1 ? answers.shift() : answers[0];
+        if (typeof next === "number") return Response.json({ error: "boom" }, { status: next });
         return next ? Response.json(next) : new Response(null, { status: 404 });
       }
       if (path === `/api/jobs/${ID}`) return Response.json(live);
@@ -56,6 +57,14 @@ describe("a job page that loads while its job finishes", () => {
       view: "printing",
     });
     expect(historyReads).toBe(1);
+  });
+
+  test("keeps the settled live view when the history re-read fails", async () => {
+    expect(await run(serving([entry("printing"), 500], view("done")))).toEqual({
+      job: null,
+      view: "done",
+    });
+    expect(historyReads).toBe(2);
   });
 
   test("keeps the settled live view when history never records the job", async () => {

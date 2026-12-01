@@ -53,7 +53,7 @@ export function queuedCancelRecord(id: string, request: JobRequest): SettledJob 
   };
 }
 
-export function dbRecordJob(db: Database, job: SettledJob): void {
+export function dbRecordJob(db: Database, job: SettledJob, unlessSettled = false): void {
   const now = Date.now();
   db.prepare(
     `INSERT INTO jobs (id, generator_id, params_json, printer_id, profile_id, state, stage, error_json, model_path, gcode_path, timings_json, filament_json, notes, created_at, updated_at)
@@ -61,7 +61,9 @@ export function dbRecordJob(db: Database, job: SettledJob): void {
      ON CONFLICT(id) DO UPDATE SET
        state=excluded.state, stage=excluded.stage, error_json=excluded.error_json,
        model_path=excluded.model_path, gcode_path=excluded.gcode_path,
-       timings_json=excluded.timings_json, filament_json=excluded.filament_json, notes=excluded.notes, updated_at=excluded.updated_at`,
+       timings_json=excluded.timings_json, filament_json=excluded.filament_json, notes=excluded.notes, updated_at=excluded.updated_at${
+         unlessSettled ? " WHERE jobs.state NOT IN ('done', 'failed', 'canceled')" : ""
+       }`,
   ).run(
     job.id,
     job.generatorId,
@@ -79,6 +81,19 @@ export function dbRecordJob(db: Database, job: SettledJob): void {
     now,
     now,
   );
+}
+
+export async function settleQueuedCancel<T>(
+  db: Database,
+  id: string,
+  request: JobRequest,
+  announce: () => Promise<T>,
+): Promise<T> {
+  const fresh = db.query("SELECT 1 FROM jobs WHERE id = ?").get(id) === null;
+  dbRecordJob(db, queuedCancelRecord(id, request), true);
+  const announced = await announce();
+  if (!announced && fresh) db.query("DELETE FROM jobs WHERE id = ? AND state = 'canceled'").run(id);
+  return announced;
 }
 
 export const HISTORY_STATES = ["done", "failed", "canceled"] as const;

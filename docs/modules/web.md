@@ -265,7 +265,12 @@ Preferences describe how this browser renders, not anything about the catalog, s
 
 ## lib/api.ts and /settings (fetching state)
 
-- **`fetchJobHistoryEntry`** doesn't use `getJson`, which throws the same error for every non-ok status. The job page has to tell "no job with this id" (a not-found page) apart from a server failure (shown as an error), so only `404` becomes `null` and anything else still throws. The page's `load` reads the history entry first and the live view only when that entry isn't settled. A job can finish between those two reads, so when the live view comes back settled, `load` reads the history entry once more. The worker writes that row before it publishes the terminal event, so the page gets the settled job and its Print again or Retry, not a finished job with a Cancel button that never changes (#881).
+- **`fetchJobHistoryEntry`** doesn't use `getJson`, which throws the same error for every non-ok status. The job page has to tell "no job with this id" (a not-found page) apart from a server failure (shown as an error), so only `404` becomes `null` and anything else still throws. The page's `load` reads the history entry first and the live view only when that entry isn't settled. A job can finish between those two reads, so when the live view comes back settled, `load` reads the history entry once more. Every ending writes that row before its terminal status is announced, on both queues:
+  - the worker's endings, through `recordThenPublish`;
+  - on Redis, a queued job canceled by the api or during the worker's hold wait, through `settleQueuedCancel`, which never overwrites a job that already ended;
+  - on SQLite, a queued cancel, which updates the row and appends its event in one transaction.
+
+  So the page gets the settled job and its Print again or Retry, not a finished job with a Cancel button that never changes (#881).
 - **Deleting** a printer or profile surfaces the server's `error` message, so a refusal explains itself. A body that isn't JSON falls back to the method, path and status.
 - **`uploadStl`** uploads an STL for the passthrough generator and returns an opaque `uploadId`.
 - **Client-rendered page:** `/settings` sets `ssr = false`, because its cookies and fetches run in the browser.

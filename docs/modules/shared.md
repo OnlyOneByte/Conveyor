@@ -409,6 +409,8 @@ instead of enqueueing a job that cannot run.
 been deleted has a null printer and profile; `rowToJob` surfaces them as empty strings rather than invent
 values.
 
+`settleQueuedCancel` settles a queued job canceled on the Redis queue. It writes the `canceled` record first, through `dbRecordJob` with `unlessSettled`, which leaves a row that already holds `done`, `failed` or `canceled` as it is. Only then does it call the announce it is given, so a reader never sees the canceled status before its history row. If the announce is refused because the job already ended another way, it deletes the row it just inserted, if it is still `canceled`, so a lost race records nothing. A row that was already there is never touched. The api's cancel (`settleQueuedCancelOn`) and the worker's hold wait (`settleHeldCancel`) both use it.
+
 `rowToJob` parses `params_json`, `error_json` and `timings_json` one at a time, each checked with a zod schema:
 params an object, error `{ stage, reason }`, timings an array of `{ stage, enteredAt, durationMs? }`. A column
 that isn't JSON, or is JSON of the wrong shape (`7`, `"boom"`, `{}`), is left out of the job and named in

@@ -1,4 +1,6 @@
-import type { JobState } from "@conveyor/shared";
+import type { Database } from "bun:sqlite";
+import type { JobRequest, JobState } from "@conveyor/shared";
+import { settleQueuedCancel } from "@conveyor/shared/db";
 import { DelayedError, type Job } from "bullmq";
 
 export const HOLD_RECHECK_MS = 5_000;
@@ -19,6 +21,16 @@ export interface HoldWaitDeps {
   delayed(): Promise<HeldJob[]>;
   printerOf(job: HeldJob): string;
 }
+
+export const settleHeldCancel =
+  (
+    db: () => Database,
+    publish: (jobId: string, state: "canceled") => Promise<unknown>,
+    req: JobRequest,
+  ) =>
+  async (jobId: string): Promise<void> => {
+    await settleQueuedCancel(db(), jobId, req, () => publish(jobId, "canceled"));
+  };
 
 async function promote(job: HeldJob): Promise<void> {
   try {
