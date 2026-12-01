@@ -41,6 +41,7 @@
   let [was, back] = [card.tone, false];
   $: if (card.tone !== was) [back, was] = [toneNews(printer.name, was, card.tone), card.tone];
   $: stuck = card.tone === "offline" && card.waiting.length > 0;
+  $: hops = printer.address.split(/(?<=[.:])/);
   $: waitTitle = !card.waiting.length
     ? "Nothing waiting"
     : stuck
@@ -52,7 +53,7 @@
   <header>
     <div class="t">
       <h2 id="printer-{printer.id}" title={printer.name}>{printer.name}</h2>
-      <p class="how">{how} <span>· {printer.address}</span></p>
+      <p class="how">{how} <span class="at">·&nbsp;{#each hops as hop}{hop}<wbr />{/each}</span></p>
     </div>
     <span class="pill {card.tone}" class:back>{card.status}</span>
   </header>
@@ -113,7 +114,6 @@
   }
   p, h3 { margin: 0; }
   .how { font: 500 var(--fs-chip) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
-  .how span { display: inline-block; max-width: 100%; }
   .pill { display: inline-flex; align-items: center; gap: var(--s1-5); min-height: 28px; padding: 0 var(--s2-5); border: 1.5px solid currentColor; border-radius: var(--r-pill); font-weight: 700; font-size: var(--fs-chip); white-space: nowrap; }
   .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   .pill.back::before { animation: ping var(--t-hop) var(--ease-move); }

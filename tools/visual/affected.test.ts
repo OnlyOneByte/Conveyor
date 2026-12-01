@@ -127,6 +127,8 @@ test("one page's change captures only the scenes that reach it", () => {
     "settings-long-name-wide",
     "printers-health-wide",
     "printers-health-phone",
+    "printers-long-address-wide",
+    "printers-long-address-phone",
   ]);
   const receipt = named("packages/web/src/lib/components/JobReceipt.svelte");
   expect(receipt).toContain("receipt-printed");
@@ -165,7 +167,7 @@ test("one page's change captures only the scenes that reach it", () => {
     expect(first).toContain(scene);
   expect(named("packages/web/src/lib/components/MakeMat.svelte")).toContain("first-load-enter");
   const card = named("packages/web/src/lib/components/PrinterCard.svelte");
-  for (const scene of ["printers-health-wide", "printers-health-phone"])
+  for (const scene of ["printers-health-wide", "printers-long-address-phone"])
     expect(card).toContain(scene);
   expect(named("packages/web/src/lib/job-live.test.ts", "docs/x.md")).toEqual([]);
 });
