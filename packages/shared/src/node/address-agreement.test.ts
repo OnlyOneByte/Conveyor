@@ -28,6 +28,8 @@ const FORMS = [
   "HTTP://10.0.0.7?x=@evil.example",
   "ws://10.0.0.7:3030#@evil.example",
   "http://10.0.0.7:7125?x=@169.254.169.254",
+  "host?x=a@b",
+  "printer.lan?x=a@10.0.0.8:7125",
 ];
 
 describe("the address check and the stored address agree on the host", () => {
@@ -51,4 +53,11 @@ describe("the address check and the stored address agree on the host", () => {
     expect(printerHost(address)).toBe("10.0.0.7");
     expect(printerHost(splitUserinfo(address).address)).toBe("10.0.0.7");
   });
+});
+
+test("a scheme-less address with ? and @ and no / reads one host everywhere", () => {
+  const { address, userinfo } = splitUserinfo("host?x=a@b");
+  expect({ address, userinfo }).toEqual({ address: "b", userinfo: "host?x=a" });
+  expect(printerHost("host?x=a@b")).toBe("b");
+  expect(printerHost(withUserinfo(address, userinfo))).toBe("b");
 });
