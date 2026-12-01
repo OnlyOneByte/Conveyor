@@ -381,7 +381,8 @@ under-specified and resin and FDM firmware differ, so confirm it first:
    `000000` (or 0) refuse. A refusal is a `PrintNotStartedError` "elegoo upload refused by the printer
    (code <code>): <messages>", so no `START_PRINT` is sent. A reply that isn't JSON, has neither field, or
    whose body doesn't finish within `REPLY_READ_MS` (5 s) is taken as success, since the route isn't
-   verified on every firmware.
+   verified on every firmware. The upload stops waiting on the reply when that bound fires, without relying
+   on the runtime to end a body read when its fetch is aborted, which Bun 1.3 doesn't do.
 2. Start: check whether `START_PRINT` (`Cmd 128`) takes `{ Filename, StartLayer }`, as sent today, or a path
    or token the upload returns.
 3. Mainboard id: read the printer's `MainboardID` from its screen or ElegooLink. If it differs from the

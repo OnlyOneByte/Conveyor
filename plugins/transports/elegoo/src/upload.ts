@@ -5,6 +5,15 @@ import { printerEndpoint } from "./socket.js";
 
 export const REPLY_READ_MS = 5_000;
 
+export type ReplyBound = (giveUp: () => void) => () => void;
+
+export const afterMs =
+  (ms: number): ReplyBound =>
+  (giveUp) => {
+    const timer = setTimeout(giveUp, ms);
+    return () => clearTimeout(timer);
+  };
+
 const UploadReply = z.object({
   success: z.boolean().optional().catch(undefined),
   code: z.union([z.string(), z.number()]).optional().catch(undefined),
@@ -30,7 +39,7 @@ export async function uploadGcode(
   path: string,
   filename: string,
   ctx: StageCtx,
-  replyMs = REPLY_READ_MS,
+  replyBound: ReplyBound = afterMs(REPLY_READ_MS),
 ): Promise<void> {
   const upload = multipartFileUpload({ field: "File", path, filename }, (sent, total) =>
     ctx.reportUpload?.(sent, total),
@@ -57,9 +66,12 @@ export async function uploadGcode(
       "transport",
       `elegoo upload failed: ${res.status} (confirm route — see VERIFY note)`,
     );
-  const timer = setTimeout(() => replyRead.abort(), replyMs);
-  const reply = await res.json().catch(() => undefined);
-  clearTimeout(timer);
+  const gaveUp = new Promise<undefined>((resolve) =>
+    replyRead.signal.addEventListener("abort", () => resolve(undefined), { once: true }),
+  );
+  const stopBound = replyBound(() => replyRead.abort());
+  const reply = await Promise.race([res.json().catch(() => undefined), gaveUp]);
+  stopBound();
   const refusal = uploadRefusal(reply);
   if (refusal) throw new PrintNotStartedError(refusal);
 }

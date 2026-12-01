@@ -1,7 +1,7 @@
-import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { createHmac } from "node:crypto";
 import { JOB_STREAM_CLOSE } from "@conveyor/shared";
-import websocket from "@fastify/websocket";
+import websocket, { type WebSocket as ServerSocket } from "@fastify/websocket";
 import Fastify from "fastify";
 import { AUTH_TEST_SECRET, useAuthTestEnv } from "../test/helpers/auth-env.ts";
 
@@ -13,9 +13,17 @@ const app = Fastify();
 await app.register(websocket);
 registerAuthGuard(app);
 await registerAuthRoutes(app);
-app.get("/feed", { websocket: true }, (socket) => socket.send("hello"));
-app.get("/open-feed", { ...PUBLIC_ROUTE, websocket: true }, (socket) => socket.send("hello"));
+let serverClosed = () => {};
+const echo = (socket: ServerSocket) => {
+  socket.send("hello");
+  socket.on("message", (message: Buffer) => socket.send(String(message)));
+  socket.on("close", () => serverClosed());
+};
+app.get("/feed", { websocket: true }, echo);
+app.get("/open-feed", { ...PUBLIC_ROUTE, websocket: true }, echo);
 const base = (await app.listen({ host: "127.0.0.1", port: 0 })).replace("http", "ws");
+
+afterEach(() => setSystemTime());
 
 afterAll(async () => {
   await app.close();
@@ -32,10 +40,7 @@ function expiringAt(exp: number): string {
   return `${data}.${createHmac("sha256", AUTH_TEST_SECRET).update(data).digest("base64url")}`;
 }
 
-async function feed(
-  path: string,
-  token?: string,
-): Promise<{ closed: Promise<number>; ws: WebSocket }> {
+async function feed(path: string, token?: string) {
   const headers = token ? { cookie: `conveyor_session=${token}` } : undefined;
   const ws = new WebSocket(`${base}${path}`, { headers });
   const closed = new Promise<number>((resolve) => {
@@ -45,11 +50,36 @@ async function feed(
     ws.onmessage = () => resolve();
     ws.onerror = () => reject(new Error(`${path} failed to open`));
   });
-  return { closed, ws };
+  const echoed = (text: string) =>
+    Promise.race([
+      new Promise<string>((resolve) => {
+        ws.onmessage = (message) => resolve(String(message.data));
+        ws.send(text);
+      }),
+      closed.then((code) => `closed with ${code}`),
+    ]);
+  return { closed, ws, echoed };
 }
 
-const within = <T>(ms: number, wait: Promise<T>) =>
-  Promise.race([wait, Bun.sleep(ms).then(() => `still open after ${ms} ms`)]);
+function expiryTimers() {
+  const set = spyOn(globalThis, "setTimeout");
+  const clear = spyOn(globalThis, "clearTimeout");
+  const index = () =>
+    set.mock.calls.findIndex(([, ms]) => Number(ms) > 30_000 && Number(ms) <= 60_001);
+  return {
+    armed: () =>
+      set.mock.calls.filter(([, ms]) => Number(ms) > 30_000 && Number(ms) <= 60_001).length,
+    fire() {
+      const run = set.mock.calls[index()]?.[0];
+      if (typeof run === "function") run();
+    },
+    cleared: () => clear.mock.calls.some(([id]) => id === set.mock.results[index()]?.value),
+    restore() {
+      set.mockRestore();
+      clear.mockRestore();
+    },
+  };
+}
 
 describe("a WebSocket upgraded with a session", () => {
   test("closes with 4401 when that session logs out, and only that one", async () => {
@@ -59,35 +89,39 @@ describe("a WebSocket upgraded with a session", () => {
       method: "POST",
       headers: { cookie: `conveyor_session=${mine}` },
     });
-    expect(await within(2000, mineFeed.closed)).toBe(JOB_STREAM_CLOSE.sessionEnded);
-    expect(await within(200, otherFeed.closed)).toBe("still open after 200 ms");
+    expect(await mineFeed.closed).toBe(JOB_STREAM_CLOSE.sessionEnded);
+    expect(await otherFeed.echoed("still here")).toBe("still here");
     auth.revokeToken(other);
-    expect(await within(2000, otherFeed.closed)).toBe(JOB_STREAM_CLOSE.sessionEnded);
+    expect(await otherFeed.closed).toBe(JOB_STREAM_CLOSE.sessionEnded);
   });
 
   test("closes with 4401 once its session expires", async () => {
-    const { closed } = await feed("/feed", expiringAt(Date.now() + 300));
-    expect(await within(3000, closed)).toBe(JOB_STREAM_CLOSE.sessionEnded);
+    const exp = Date.now() + 60_000;
+    const timers = expiryTimers();
+    const { closed } = await feed("/feed", expiringAt(exp));
+    expect(timers.armed()).toBe(1);
+    setSystemTime(new Date(exp + 1));
+    timers.fire();
+    timers.restore();
+    expect(await closed).toBe(JOB_STREAM_CLOSE.sessionEnded);
   });
 
   test("that closes drops its watch and clears its expiry timer", async () => {
-    const setTimer = spyOn(globalThis, "setTimeout");
-    const clearTimer = spyOn(globalThis, "clearTimeout");
+    const timers = expiryTimers();
     const { closed, ws } = await feed("/feed", expiringAt(Date.now() + 60_000));
-    const index = setTimer.mock.calls.findIndex(([, ms]) => Number(ms) > 59_000);
-    const timer = setTimer.mock.results[index]?.value;
+    const seenByServer = new Promise<void>((resolve) => {
+      serverClosed = resolve;
+    });
     ws.close();
-    await closed;
-    await Bun.sleep(50);
-    const cleared = clearTimer.mock.calls.some(([id]) => id === timer);
-    setTimer.mockRestore();
-    clearTimer.mockRestore();
-    expect([index >= 0, cleared]).toEqual([true, true]);
+    await Promise.all([closed, seenByServer]);
+    const result = [timers.armed(), timers.cleared()];
+    timers.restore();
+    expect(result).toEqual([1, true]);
   });
 
   test("on a public route without a session, stays open", async () => {
-    const { closed } = await feed("/open-feed");
-    expect(await within(200, closed)).toBe("still open after 200 ms");
+    const { echoed } = await feed("/open-feed");
+    expect(await echoed("still here")).toBe("still here");
   });
 });
 
@@ -106,7 +140,6 @@ describe("untilSessionEnds", () => {
     let ended = 0;
     const timers = spyOn(globalThis, "setTimeout");
     auth.untilSessionEnds(token, () => ended++);
-    await Bun.sleep(50);
     const delays = timers.mock.calls.map(([, ms]) => ms);
     timers.mockRestore();
     expect([ended, delays]).toEqual([0, [2 ** 31 - 1]]);
