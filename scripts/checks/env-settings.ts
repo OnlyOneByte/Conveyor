@@ -200,6 +200,17 @@ export const devOnlyIn = (path: string, text = read(path)) =>
     .filter((name) => new RegExp(`\\b${name}\\b`).test(text))
     .map((name) => `${path}: ${name}`);
 
+function preloadKeys(node: unknown, at: string[]): string[] {
+  if (typeof node !== "object" || node === null || Array.isArray(node)) return [];
+  return Object.entries(node).flatMap(([key, value]) => [
+    ...(key === "preload" ? [[...at, key].join(".")] : []),
+    ...preloadKeys(value, [...at, key]),
+  ]);
+}
+
+export const preloadsOutsideTest = (text = read("bunfig.toml")) =>
+  preloadKeys(Bun.TOML.parse(text), []).filter((path) => path !== "test.preload");
+
 export const settings = [...code].filter((n) => !(n in INTERNAL)).sort();
 export const missing = (names: string[], from: Set<string>) => names.filter((n) => !from.has(n));
 

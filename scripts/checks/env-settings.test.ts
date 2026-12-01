@@ -17,6 +17,7 @@ import {
   NOT_READ_BY_CODE,
   namesIn,
   PASSED,
+  preloadsOutsideTest,
   ROOT,
   readers,
   SHARED_READERS,
@@ -63,6 +64,19 @@ describe("dev-only settings stay out of what ships", () => {
       ".env.example: CONVEYOR_SEED_DEMO_PRINTERS",
     ]);
     expect(Object.keys(DEV_ONLY).length).toBeGreaterThan(0);
+  });
+});
+
+describe("bunfig.toml, which the api and worker images read on every start", () => {
+  test("preloads only under [test]", () => {
+    expect(preloadsOutsideTest()).toEqual([]);
+  });
+
+  test("a top-level or other table's preload is refused", () => {
+    const top = 'preload = ["./scripts/test-env.ts"]\n\n[test]\npreload = ["./scripts/test-env.ts"]\n';
+    expect(preloadsOutsideTest(top)).toEqual(["preload"]);
+    expect(preloadsOutsideTest('[run]\npreload = ["./x.ts"]\n')).toEqual(["run.preload"]);
+    expect(preloadsOutsideTest('[test]\npreload = ["./scripts/test-env.ts"]\n')).toEqual([]);
   });
 });
 
