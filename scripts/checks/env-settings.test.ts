@@ -28,9 +28,11 @@ import {
 } from "./env-settings.ts";
 
 describe("dev-only settings stay out of what ships", () => {
-  test("docker-compose.yml and every Dockerfile are checked", () => {
+  test("docker-compose.yml, .env.example, the entrypoint and every Dockerfile are checked", () => {
     expect(SHIPPED).toEqual([
       "docker-compose.yml",
+      ".env.example",
+      "scripts/docker-entrypoint.sh",
       "packages/api/Dockerfile",
       "packages/web/Dockerfile",
       "packages/worker/Dockerfile",
@@ -50,6 +52,16 @@ describe("dev-only settings stay out of what ships", () => {
       "packages/worker/Dockerfile: CONVEYOR_ENGINE_STUB",
     ]);
     expect(devOnlyIn("x", "ENV CONVEYOR_ENGINE_STUBBED=1\n")).toEqual([]);
+  });
+
+  test("an entrypoint export or .env.example line that sets one is refused", () => {
+    const entrypoint = '#!/bin/sh\nexport CONVEYOR_ENGINE_STUB=1\nexec "$@"\n';
+    expect(devOnlyIn("scripts/docker-entrypoint.sh", entrypoint)).toEqual([
+      "scripts/docker-entrypoint.sh: CONVEYOR_ENGINE_STUB",
+    ]);
+    expect(devOnlyIn(".env.example", "CONVEYOR_SEED_DEMO_PRINTERS=1\n")).toEqual([
+      ".env.example: CONVEYOR_SEED_DEMO_PRINTERS",
+    ]);
     expect(Object.keys(DEV_ONLY).length).toBeGreaterThan(0);
   });
 });

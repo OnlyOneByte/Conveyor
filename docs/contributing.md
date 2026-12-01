@@ -50,6 +50,10 @@ The Redis Lua-guard tests in `packages/worker/src/status.test.ts` run only when 
 fails without it. To match CI locally, start a Redis (`docker run --rm -p 6379:6379 redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483`) and
 export `REDIS_URL=redis://127.0.0.1:6379` before `bun run test:coverage`.
 
+The root test preload, `scripts/test-env.ts`, sets `CONVEYOR_SEED_DEMO_PRINTERS=1`, so every database a test opens
+gets the two demo printers. A test that needs production's empty default passes an env of its own without the flag,
+such as `openDb(path, {})`.
+
 A test leaves nothing behind. Make a temp dir with `tempDirs(prefix)` from `packages/shared/test/helpers`, which
 removes every dir it made in the file's `afterAll`, or remove it yourself in a `finally`. CI's `test` job points
 `TMPDIR` at a fresh empty directory for its test steps, and `bun run check:test-leaks` runs after both test runs:
