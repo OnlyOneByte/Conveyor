@@ -28,6 +28,7 @@ function fakeJob(
 function deps(delayed: HeldJob[], over: Partial<HoldWaitDeps> = {}): HoldWaitDeps {
   return {
     held: () => null,
+    busy: async () => false,
     canceled: async () => false,
     settleCanceled: async () => {},
     shownAs: async () => undefined,
@@ -91,6 +92,48 @@ test("a canceled job settles instead of waiting again", async () => {
   expect(await waitOutHold(claimed, "t", "p1", held)).toBe("canceled");
   expect(settled).toEqual(["a"]);
   expect(log).toEqual([]);
+});
+
+test("a job for a busy printer waits in the queue, shown queued, and settles if canceled", async () => {
+  const log: string[] = [];
+  const shown: string[] = [];
+  const settled: string[] = [];
+  const claimed = fakeJob("a", 100, "p1", log);
+  let canceled = false;
+  const busy = deps([], {
+    busy: async (printerId) => printerId === "p1",
+    showQueued: async (_id, message) => {
+      shown.push(message);
+    },
+    canceled: async () => canceled,
+    settleCanceled: async (id) => {
+      settled.push(id);
+    },
+  });
+  await expect(waitOutHold(claimed, "lock-1", "p1", busy)).rejects.toBeInstanceOf(DelayedError);
+  canceled = true;
+  expect(await waitOutHold(claimed, "lock-2", "p1", busy)).toBe("canceled");
+  expect([shown, log, settled]).toEqual([
+    ["waiting: the printer is busy with another job"],
+    ["delay a later with lock-1"],
+    ["a"],
+  ]);
+});
+
+test("a job runs once its printer is free, and a hold's message wins over busy", async () => {
+  const log: string[] = [];
+  const shown: string[] = [];
+  const claimed = fakeJob("a", 100, "p1", log);
+  expect(await waitOutHold(claimed, "t", "p1", deps([], { busy: async () => false }))).toBe("run");
+  const both = deps([], {
+    held: () => "may have started",
+    busy: async () => true,
+    showQueued: async (_id, message) => {
+      shown.push(message);
+    },
+  });
+  await expect(waitOutHold(claimed, "t", "p1", both)).rejects.toBeInstanceOf(DelayedError);
+  expect(shown).toEqual(["waiting: the printer is on hold (may have started)"]);
 });
 
 const lost = (id: string) => new Error(`Job ${id} is not in the delayed state. promote`);

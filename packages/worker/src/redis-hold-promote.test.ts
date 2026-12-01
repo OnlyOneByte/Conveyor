@@ -41,6 +41,7 @@ describe.skipIf(!url)("releasing held jobs from two workers at once (real Redis)
     };
     const deps: HoldWaitDeps = {
       held: () => null,
+      busy: async () => false,
       canceled: async () => false,
       settleCanceled: async () => {},
       shownAs: async () => undefined,

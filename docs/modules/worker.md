@@ -101,7 +101,7 @@ aborts the signal it passed to `cancel()` before it releases the lock, so a late
 after the next job has started on it. A stop that hasn't answered by then
 releases the lock and settles the job `failed`: "cancel requested but the printer did not confirm the stop: no answer
 within 20000 ms; check the printer".
-A job that finds the printer locked waits, polling every 2 s, until it gets the lock or is canceled. A worker that
+A job whose printer is locked by another job is not claimed into a slot to wait for it. Before it starts, `waitOutHold` checks the lock key (`printerBusy`). If the key is set, the job goes back to the queue (`moveToDelayed` for `HOLD_RECHECK_MS`) and is shown `queued` with "waiting: the printer is busy with another job", the same way a held printer waits. So a print in progress, plus a job queued behind it, doesn't stop other printers' jobs from slicing (#10). A job that still finds the printer locked when it reaches `printStage` waits there, polling every 2 s, until it gets the lock or is canceled. That only happens when the printer became busy while the job was slicing. A worker that
 dies stops renewing, so its lock expires within 60 s. Before each lock claim the worker checks the printer's SQLite
 hold again, and refuses the job with `printer is on hold: <reason>` while one is set. That covers a hold placed
 while the job was modelling or slicing; one placed before the job was claimed already kept it queued (see
