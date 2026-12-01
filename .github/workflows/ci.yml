@@ -380,8 +380,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      CONVEYOR_QUEUE: redis
-      COMPOSE_PROFILES: redis
       LOGIN_URL: https://localhost/api/auth/login
       WRONG: '{"password":"not-the-password"}'
     steps:
@@ -454,11 +452,12 @@ jobs:
           done
       - name: docker compose up
         run: docker compose up -d --no-build --wait --wait-timeout 120
-      - name: The api and worker run the redis queue
+      - name: Redis never started, and the api and worker run the sqlite queue
         run: |
+          test -z "$(docker compose ps -aq redis)"
           for service in api worker; do
             docker compose logs --no-log-prefix "$service" | grep -m1 -o 'queue: [a-z]*' | tee mode.txt
-            grep -qx 'queue: redis' mode.txt
+            grep -qx 'queue: sqlite' mode.txt
           done
       - name: The api and web report healthy
         run: |
@@ -484,7 +483,7 @@ jobs:
           done
           echo "last answer: $code"
           exit 1
-      - name: A job submitted through Caddy runs to done
+      - name: A job submitted through Caddy runs to done, with its history row and WebSocket
         run: |
           api() { curl -sk --resolve localhost:443:127.0.0.1 -b cookies.txt -c cookies.txt "$@"; }
           body=$(jq -nc --arg password "$CONVEYOR_PASSWORD" '{password: $password}')
@@ -496,11 +495,18 @@ jobs:
           echo "job: $id"
           for _ in $(seq 60); do
             state=$(api "https://localhost/api/jobs/$id" | jq -r '.state // empty')
-            case "$state" in done) echo "state: done"; echo "$id" > job-id.txt; exit 0 ;; failed|canceled) break ;; esac
+            case "$state" in "done"|failed|canceled) break ;; esac
             sleep 2
           done
-          api "https://localhost/api/jobs/$id"
-          exit 1
+          echo "state: $state"
+          [ "$state" = done ] || { api "https://localhost/api/jobs/$id"; exit 1; }
+          echo "$id" > job-id.txt
+          api "https://localhost/api/jobs-history?limit=5" | jq -e --arg id "$id" 'any(.[]; .id == $id and .state == "done")'
+          api https://localhost/api/jobs/active | jq -e 'type == "array"'
+          ws=$(api --http1.1 -o /dev/null -w '%{http_code}' --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://localhost/api/jobs/$id/ws" || true)
+          echo "websocket: $ws"
+          test "$ws" = 101
       - name: Caddy sends /api to the api and every other path to the web app
         run: |
           api() { curl -sk --resolve localhost:443:127.0.0.1 -b cookies.txt "$@"; }
@@ -549,7 +555,7 @@ jobs:
           ! grep -q '"172.31.250.2"' seen.txt
       - name: Every service is still up and never restarted
         run: |
-          test "$(docker compose ps --services --status running | sort | tr '\n' ' ')" = "api caddy redis web worker "
+          test "$(docker compose ps --services --status running | sort | tr '\n' ' ')" = "api caddy web worker "
           docker inspect -f '{{.Name}} restarts={{.RestartCount}}' $(docker compose ps -q) | tee restarts.txt
           ! grep -v 'restarts=0$' restarts.txt
       - name: Every app container runs unprivileged as uid 10001 on a read-only root and owns secrets.key at 0600
@@ -589,8 +595,9 @@ jobs:
           stored=$(docker run --rm --network none -v conveyor_caddy_data:/data "$CADDY_IMAGE" cat "$leaf" | openssl x509 -outform der | sha256sum)
           echo "served $served stored $stored"
           test "$served" = "$stored"
-      - name: Caddy and Redis run with no capabilities on a read-only root
+      - name: Caddy, and Redis under its profile, run with no capabilities on a read-only root
         run: |
+          docker compose --profile redis up -d --no-build --wait --wait-timeout 60 redis
           for service in caddy redis; do
             docker compose exec -T "$service" cat /proc/1/status > status.txt
             field() { awk -v name="$1:" '$1 == name { $1 = ""; sub(/^ /, ""); print }' status.txt; }
@@ -622,90 +629,5 @@ jobs:
           docker compose logs --no-color
       - name: docker compose down -v
         if: always()
-        run: docker compose down -v
+        run: docker compose --profile redis down -v
 
-  compose-sqlite:
-    name: compose (sqlite queue)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Throwaway login for this run
-        run: |
-          password=$(openssl rand -hex 16)
-          secret=$(openssl rand -hex 32)
-          echo "::add-mask::$password"
-          echo "::add-mask::$secret"
-          echo "CONVEYOR_PASSWORD=$password" >> "$GITHUB_ENV"
-          echo "CONVEYOR_AUTH_SECRET=$secret" >> "$GITHUB_ENV"
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
-      - name: Pick the OS package refresh key from Debian's package lists
-        id: refresh
-        run: |
-          key=$(scripts/os-refresh-key.sh)
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-      - name: Build the worker from source with the Docker build job's cache
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
-        with:
-          context: .
-          file: packages/worker/Dockerfile
-          push: false
-          load: true
-          tags: conveyor-worker
-          build-args: |
-            ORCA_ENABLE=0
-            OS_REFRESH=${{ steps.refresh.outputs.key }}
-          cache-from: type=gha,scope=worker
-      - name: Build the other images from source
-        run: docker compose build --build-arg ORCA_ENABLE=0 api web
-      - name: Stub the engines so a job can finish without OrcaSlicer or a printer
-        run: |
-          printf '%s\n' 'services:' '  worker:' '    environment:' '      - CONVEYOR_ENGINE_STUB=1' \
-            > docker-compose.override.yml
-      - name: docker compose up with the default settings
-        run: docker compose up -d --no-build --wait --wait-timeout 120
-      - name: Redis never started, and the api and worker run the sqlite queue
-        run: |
-          docker compose ps --services --status running | sort | tr '\n' ' ' | tee running.txt
-          test "$(cat running.txt)" = "api caddy web worker "
-          test -z "$(docker compose ps -aq redis)"
-          for service in api worker; do
-            docker compose logs --no-log-prefix "$service" | grep -m1 -o 'queue: [a-z]*' | tee mode.txt
-            grep -qx 'queue: sqlite' mode.txt
-          done
-      - name: A job submitted through Caddy runs to done, with its WebSocket and the active list
-        run: |
-          api() { curl -sk --resolve localhost:443:127.0.0.1 -b cookies.txt -c cookies.txt "$@"; }
-          for _ in $(seq 60); do
-            code=$(curl -sk -o /dev/null -w '%{http_code}' --resolve localhost:443:127.0.0.1 https://localhost/api/health || true)
-            [ "$code" = 200 ] && break
-            sleep 2
-          done
-          body=$(jq -nc --arg password "$CONVEYOR_PASSWORD" '{password: $password}')
-          test "$(api -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "$body" https://localhost/api/auth/login)" = 200
-          printer='{"id":"ci-klipper","name":"CI Klipper","transportId":"moonraker","address":"127.0.0.1:7125"}'
-          test "$(api -o /dev/null -w '%{http_code}' -X PUT -H 'content-type: application/json' -d "$printer" https://localhost/api/catalog/printers)" = 200
-          job='{"generator":{"id":"gridfinity","params":{}},"printerId":"ci-klipper","profileId":"orca/klipper-pla-0.2"}'
-          id=$(api -H 'content-type: application/json' -d "$job" https://localhost/api/jobs | jq -er .jobId)
-          echo "job: $id"
-          state=
-          for _ in $(seq 60); do
-            state=$(api "https://localhost/api/jobs/$id" | jq -r '.state // empty')
-            case "$state" in done|failed|canceled) break ;; esac
-            sleep 2
-          done
-          echo "state: $state"
-          test "$state" = done
-          api "https://localhost/api/jobs-history?limit=5" | jq -e --arg id "$id" 'any(.[]; .id == $id and .state == "done")'
-          api https://localhost/api/jobs/active | jq -e 'type == "array"'
-          ws=$(api --http1.1 -o /dev/null -w '%{http_code}' --max-time 5 -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
-            -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://localhost/api/jobs/$id/ws" || true)
-          echo "websocket: $ws"
-          test "$ws" = 101
-      - name: Every service is still up and never restarted
-        run: |
-          docker inspect -f '{{.Name}} restarts={{.RestartCount}}' $(docker compose ps -q) | tee restarts.txt
-          ! grep -v 'restarts=0$' restarts.txt
-      - name: Logs on failure
-        if: failure()
-        run: docker compose logs --no-color | tail -n 200

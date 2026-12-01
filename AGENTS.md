@@ -165,14 +165,14 @@ Job names in `.github/workflows/ci.yml` are the check names. Run the same comman
 
 | Check | Local command |
 |---|---|
-| `lint` | `bun run lint && bun scripts/checks/redis-pins.ts && bun run check:casts` |
+| `lint` | `bun run lint && bun scripts/checks/redis-pins.ts && bun scripts/checks/bun-version.ts && bun run check:casts` |
 | `format` | `bun run format:check` (fix with `bun run format`) |
 | `typecheck` | `bun run typecheck`, then in `packages/web`: `bunx svelte-kit sync && bunx svelte-check`, then `bunx tsc -p src/service-worker/tsconfig.json --noEmit`, then `bunx vite build` and `bun scripts/checks/layout-bundle.ts` (no Zod in anything every page loads: the layout node and the app and start entries, with their imports) |
 | `test` | `bun run test:coverage && bun run check:coverage`, then the suite once more in a seeded random order over an `LC_ALL=C`-sorted file list (the log prints the seed, the commit, how to check it out and the rerun command, not the file list itself); after raising coverage 0.5 or more, run `bun run check:coverage:update` and commit the `scripts/checks/coverage/baseline/<package>.json` files it rewrites |
 | `no-comments` | `bun run check:comments` |
 | `file-size` | `bun run check:lines` |
 | `Docker build (api / worker / web)` | `docker build --build-arg ORCA_ENABLE=0 -f packages/<service>/Dockerfile .` |
-| `compose` | CI only: builds the stack, runs `docker compose up -d`, waits for `https://localhost/api/health` through Caddy, checks that only Caddy publishes and only on `127.0.0.1`, that failed logins are counted per real client, and that api, worker and web each run as uid/gid `10001` with no effective capabilities, a bounding set of only `CHOWN SETUID SETGID DAC_READ_SEARCH` (none for web), no extra groups, `NoNewPrivs` and a read-only root, with `secrets.key` at `10001:10001 0600`, then `docker compose down -v` |
+| `compose` | CI only: builds the stack, runs `docker compose up -d`, waits for `https://localhost/api/health` through Caddy, checks that only Caddy publishes and only on `127.0.0.1`, that Redis doesn't start by default and the api and worker run the SQLite queue, that a job runs to done, that failed logins are counted per real client, and that api, worker and web each run as uid/gid `10001` with no effective capabilities, a bounding set of only `CHOWN SETUID SETGID DAC_READ_SEARCH` (none for web), no extra groups, `NoNewPrivs` and a read-only root, with `secrets.key` at `10001:10001 0600`, that Caddy and the `redis` profile's Redis (started for this check only) have no capabilities and a read-only root, then `docker compose down -v` |
 | `pr-meta` | CI only, from the PR's own metadata, no code checked out: the title pattern, length and single line, the labels, and the issue lines (§8). Its errors never echo PR text across lines. It re-runs when the title, body or labels change, so fix them in place. It reads them from the API as they are now, not from the event that started the run, so re-running a run that failed before the fix passes; Dependabot PRs are skipped |
 | `conveyor/adversarial-review` | set by the reviewer, never by the author |
 
