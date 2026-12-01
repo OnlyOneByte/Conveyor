@@ -1,5 +1,5 @@
 import { isBundledProfilePath } from "@conveyor/shared";
-import { MAX_PRINTER_SECRETS } from "@conveyor/shared/db";
+import { ADDRESS_AUTH, MAX_PRINTER_SECRETS } from "@conveyor/shared/db";
 import { z } from "zod";
 import { apiRegistry } from "./registry.js";
 
@@ -29,9 +29,10 @@ const secretsSchema = z
     z.string().min(1).max(MAX_SECRET_KEY_LENGTH),
     z.string().max(MAX_SECRET_VALUE_LENGTH).nullable(),
   )
+  .refine((secrets) => Object.keys(secrets).length <= MAX_SECRETS, `at most ${MAX_SECRETS} secrets`)
   .refine(
-    (secrets) => Object.keys(secrets).length <= MAX_SECRETS,
-    `at most ${MAX_SECRETS} secrets`,
+    (secrets) => typeof secrets[ADDRESS_AUTH] !== "string",
+    `${ADDRESS_AUTH} comes from the printer address; put user:password@ in the address instead`,
   );
 
 const printerSchema = z.object({

@@ -238,7 +238,8 @@ row cannot turn the whole list into a 500. The limits are `DEFAULT_TAIL`; tests 
 - A `user:pass@` in a printer address is moved on write into the printer's encrypted secrets, as
   `addressAuth`, and the address is stored and returned without it. Saving the address without it again keeps
   the stored one; a new host or printer software drops it, like any other secret (#663). Opening the database
-  moves one left in an older row the same way.
+  moves one left in an older row, or in a stored print handle, the same way. A client can't send `addressAuth`
+in `secrets` itself (400, `field: "secrets"`); `null` there clears it.
 - Printer `secrets` are accepted on write and never returned on read; reads return `hasSecrets` instead,
   and a write answers only `{ ok: true }`.
 - A write's `secrets` is a patch, merged per key into what is stored (`dbUpsertPrinter`): a string sets that

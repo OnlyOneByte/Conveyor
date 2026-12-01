@@ -210,4 +210,23 @@ export function moveAddressUserinfo(db: Database): void {
     const merged = { ...stored.value, [ADDRESS_AUTH]: userinfo };
     update.run(address, sealPrinterSecrets(db, row.id, merged), row.id);
   }
+  stripHandleUserinfo(db);
+}
+
+function stripHandleUserinfo(db: Database): void {
+  const jobs = db
+    .query<{ id: string; print_handle_json: string }, []>(
+      "SELECT id, print_handle_json FROM jobs WHERE print_handle_json LIKE '%@%'",
+    )
+    .all();
+  const update = db.prepare("UPDATE jobs SET print_handle_json = ? WHERE id = ?");
+  for (const job of jobs) {
+    const read = readJson(job.print_handle_json);
+    const handle = read.ok ? read.value : undefined;
+    if (!handle || typeof handle !== "object" || !("address" in handle)) continue;
+    if (typeof handle.address !== "string") continue;
+    const { address, userinfo } = splitUserinfo(handle.address);
+    if (userinfo === undefined) continue;
+    update.run(JSON.stringify({ ...handle, address }), job.id);
+  }
 }

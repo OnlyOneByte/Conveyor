@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { elegooStatusOnce } from "./ready";
 import { streamStatus } from "./stream";
 
 const RealWebSocket = globalThis.WebSocket;
@@ -34,4 +35,34 @@ test("a status error names the printer without the password in its address", asy
   })();
   expect(outcome).toContain("***@10.0.0.8");
   expect(outcome).not.toContain("S3cret");
+});
+
+test("an idle-check error names the printer without the password in its address", async () => {
+  const outcome = await elegooStatusOnce("u:S3cretPw@127.0.0.1:1", "mb", 500).then(
+    () => "answered",
+    (err: Error) => err.message,
+  );
+  expect(outcome).toContain("***@127.0.0.1:1");
+  expect(outcome).not.toContain("S3cretPw");
+});
+
+test("the stub log hides the password in the address", async () => {
+  const previous = process.env.CONVEYOR_ENGINE_STUB;
+  process.env.CONVEYOR_ENGINE_STUB = "1";
+  try {
+    const { elegoo: plugin } = await import(`./index.ts?stub-${Date.now()}`);
+    const lines: string[] = [];
+    const ctx = {
+      jobId: "j1",
+      log: (line: string) => lines.push(line),
+      signal: new AbortController().signal,
+    };
+    const target = { id: "p", transportId: "elegoo", address: "u:S3cretPw@10.0.0.8", secrets: {} };
+    await plugin.submit({ path: "/tmp/a.gcode" }, target, ctx);
+    expect(lines.join("\n")).toContain("***@10.0.0.8");
+    expect(lines.join("\n")).not.toContain("S3cretPw");
+  } finally {
+    if (previous === undefined) delete process.env.CONVEYOR_ENGINE_STUB;
+    else process.env.CONVEYOR_ENGINE_STUB = previous;
+  }
 });

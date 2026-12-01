@@ -61,6 +61,15 @@ describe("printers", () => {
     expect(JSON.stringify(listed)).not.toContain("hunter2");
   });
 
+  test("refuses an addressAuth secret sent by the client, which only the address may set", async () => {
+    const res = await put(
+      "/catalog/printers",
+      printer({ secrets: { addressAuth: "x@evil.example/" } }),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ field: "secrets" });
+  });
+
   test("a printer with an empty secrets object reports no secrets", async () => {
     await put("/catalog/printers", printer({ id: "no-secrets", secrets: {} }));
     const listed = await (await get("/catalog/printers")).json();

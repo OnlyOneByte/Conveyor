@@ -81,3 +81,41 @@ test("opening a database moves a stored password out of the address", () => {
   expect(dbGetPrinter(db, "p1")?.address).toBe("http://10.0.0.7:7125");
   expect(secretsOf(db)).toEqual({ apiKey: "k", addressAuth: "admin:S3cretProxyPass" });
 });
+
+test("opening a database strips the password from stored print handles", () => {
+  dir = mkdtempSync(join(tmpdir(), "conveyor-address-auth-"));
+  const path = join(dir, "conveyor.db");
+  const first = openDb(path, {});
+  const handle = { transportId: "moonraker", printerId: "p1", ref: "a.gcode", address: ADDRESS };
+  first
+    .query(
+      "INSERT INTO jobs (id, generator_id, state, created_at, updated_at, print_handle_json) VALUES ('j1', 'g', 'printing', 0, 0, ?)",
+    )
+    .run(JSON.stringify(handle));
+  closeDb();
+  db = openDb(path, {});
+  const row = db
+    .query<{ print_handle_json: string }, []>("SELECT print_handle_json FROM jobs WHERE id = 'j1'")
+    .get();
+  expect(JSON.parse(String(row?.print_handle_json))).toEqual({
+    ...handle,
+    address: "http://10.0.0.7:7125",
+  });
+});
+
+test("a row whose secrets can't be read is skipped, and the rows after it still move", () => {
+  dir = mkdtempSync(join(tmpdir(), "conveyor-address-auth-"));
+  const path = join(dir, "conveyor.db");
+  const first = openDb(path, {});
+  dbUpsertPrinter(first, { ...printer("10.0.0.6:7125"), id: "a-broken", name: "a" });
+  dbUpsertPrinter(first, { ...printer("10.0.0.7:7125"), id: "b-fine", name: "b" });
+  first.query("UPDATE printers SET secrets_json = 'v1:garbage' WHERE id = 'a-broken'").run();
+  first.query("UPDATE printers SET address = 'u:p@10.0.0.6:7125' WHERE id = 'a-broken'").run();
+  first.query("UPDATE printers SET address = 'u:q@10.0.0.7:7125' WHERE id = 'b-fine'").run();
+  closeDb();
+  db = openDb(path, {});
+  expect(dbGetPrinter(db, "a-broken")?.address).toBe("u:p@10.0.0.6:7125");
+  expect(dbGetPrinter(db, "b-fine")?.address).toBe("10.0.0.7:7125");
+  const read = dbGetPrinterSecrets(db, "b-fine");
+  expect(read.ok ? read.value : "unreadable").toEqual({ addressAuth: "u:q" });
+});
