@@ -46,7 +46,11 @@ const printerSchema = z.object({
     .string()
     .min(1)
     .max(255)
-    .refine((address) => address.isWellFormed(), "the address holds a broken character"),
+    .refine((address) => address.isWellFormed(), "the address holds a broken character")
+    .refine(
+      (address) => !/\p{Cc}/u.test(address),
+      "the address contains a control character or line break",
+    ),
   secrets: secretsSchema.nullable().optional(),
   allowedGenerators: z
     .array(z.string().refine((id) => apiRegistry.generators.has(id), "unknown generator"))

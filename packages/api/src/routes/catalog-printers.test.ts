@@ -70,6 +70,12 @@ describe("printers", () => {
     expect(await res.json()).toMatchObject({ field: "secrets" });
   });
 
+  test("refuses an address holding a control character", async () => {
+    const res = await put("/catalog/printers", printer({ address: "http://u:p@10.0.0.7\n" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ field: "address" });
+  });
+
   test("refuses an address holding a lone surrogate", async () => {
     const res = await put("/catalog/printers", printer({ address: "x\ud800:p@127.0.0.1:7125" }));
     expect(res.status).toBe(400);

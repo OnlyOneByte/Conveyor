@@ -21,19 +21,33 @@ export function redactAddress(text: string): string {
   return text.replace(USERINFO, "$1***@");
 }
 
-const AUTHORITY_START = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
-const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:[/\\]{2}/i;
+const SCHEME_START = /^[a-z][a-z0-9+.-]*:[/\\]*/i;
 
-export function splitUserinfo(address: string): { address: string; userinfo?: string } {
-  const start = address.match(AUTHORITY_START)?.[0].length ?? 0;
+const authorityStart = (address: string) =>
+  WITH_SCHEME.test(address)
+    ? (address.match(SCHEME_START)?.[0].length ?? 0)
+    : address.startsWith("//")
+      ? 2
+      : 0;
+
+export function splitUserinfo(input: string): { address: string; userinfo?: string } {
+  const address = input.trim();
+  const start = authorityStart(address);
   const rest = address.slice(start);
   const stop = WITH_SCHEME.test(address) ? rest.search(/[/?#\\]/) : rest.indexOf("/");
   const authority = stop === -1 ? rest : rest.slice(0, stop);
   const at = authority.lastIndexOf("@");
-  if (at === -1) return { address };
+  if (at === -1) return { address: input };
   const stripped = `${address.slice(0, start)}${rest.slice(at + 1)}`;
   const userinfo = authority.slice(0, at);
   return userinfo ? { address: stripped, userinfo } : { address: stripped };
+}
+
+export function urlStillHasUserinfo(address: string): boolean {
+  if (!WITH_SCHEME.test(address) || !URL.canParse(address)) return false;
+  const url = new URL(address);
+  return url.username !== "" || url.password !== "";
 }
 
 const NOT_USERINFO = /[^A-Za-z0-9\-._~!$&'()*+,;=:%]/g;
@@ -41,8 +55,8 @@ const NOT_USERINFO = /[^A-Za-z0-9\-._~!$&'()*+,;=:%]/g;
 export function withUserinfo(address: string, userinfo: string | undefined): string {
   if (!userinfo) return address;
   const safe = userinfo.toWellFormed().replace(NOT_USERINFO, (c) => encodeURIComponent(c));
-  const start = address.match(AUTHORITY_START)?.[0] ?? "";
-  return `${start}${safe}@${address.slice(start.length)}`;
+  const start = authorityStart(address);
+  return `${address.slice(0, start)}${safe}@${address.slice(start)}`;
 }
 
 function problem(why: string): Problem {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { splitUserinfo, withUserinfo } from "../address.js";
+import { splitUserinfo, urlStillHasUserinfo, withUserinfo } from "../address.js";
 import { printerHost } from "./printer-address.js";
 
 const FORMS = [
@@ -30,6 +30,13 @@ const FORMS = [
   "http://10.0.0.7:7125?x=@169.254.169.254",
   "host?x=a@b",
   "printer.lan?x=a@10.0.0.8:7125",
+  " http://u:S3cret@10.0.0.7",
+  "\thttp://u:S3cret@10.0.0.7",
+  "http://\\u:S3cret@10.0.0.7",
+  "http:///u:S3cret@10.0.0.7",
+  "http:/\\/u:S3cret@10.0.0.7:7125",
+  "http:\\\\u:S3cret@10.0.0.7",
+  "https:u:S3cret@10.0.0.7",
 ];
 
 describe("the address check and the stored address agree on the host", () => {
@@ -39,6 +46,7 @@ describe("the address check and the stored address agree on the host", () => {
     expect(printerHost(stored)).toBe(checked);
     expect(printerHost(withUserinfo(stored, userinfo))).toBe(checked);
     expect(stored).not.toContain("S3cret");
+    expect(urlStillHasUserinfo(stored)).toBe(false);
   });
 
   test.each([
@@ -60,4 +68,11 @@ test("a scheme-less address with ? and @ and no / reads one host everywhere", ()
   expect({ address, userinfo }).toEqual({ address: "b", userinfo: "host?x=a" });
   expect(printerHost("host?x=a@b")).toBe("b");
   expect(printerHost(withUserinfo(address, userinfo))).toBe("b");
+});
+
+test("the backstop sees a user name or password left in a URL", () => {
+  expect(urlStillHasUserinfo("http://u:p@10.0.0.7")).toBe(true);
+  expect(urlStillHasUserinfo("http://u@10.0.0.7")).toBe(true);
+  expect(urlStillHasUserinfo("http://10.0.0.7:7125")).toBe(false);
+  expect(urlStillHasUserinfo("u:p@10.0.0.7")).toBe(false);
 });

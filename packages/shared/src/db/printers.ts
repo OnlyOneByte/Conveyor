@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
-import { splitUserinfo } from "../address.js";
+import { splitUserinfo, urlStillHasUserinfo } from "../address.js";
 import { readJson } from "./json.js";
 import { dbGetPrinterSecrets, sealPrinterSecrets } from "./printer-secrets.js";
 
@@ -21,7 +21,11 @@ export interface PrinterInput {
 export class PrinterSecretsWriteError extends Error {
   override name = "PrinterSecretsWriteError";
   constructor(
-    readonly kind: "TooManySecrets" | "StoredSecretsUnreadable" | "SecretsNeedReentry",
+    readonly kind:
+      | "TooManySecrets"
+      | "StoredSecretsUnreadable"
+      | "SecretsNeedReentry"
+      | "AddressHoldsPassword",
     message: string,
   ) {
     super(message);
@@ -140,6 +144,12 @@ function movedWithSecrets(db: Database, p: PrinterInput): boolean {
 
 function withAddressAuth(input: PrinterInput): { p: PrinterInput; clear: boolean } {
   const { address, userinfo } = splitUserinfo(input.address);
+  if (urlStillHasUserinfo(address)) {
+    throw new PrinterSecretsWriteError(
+      "AddressHoldsPassword",
+      "the address still carries a user name or password Conveyor can't separate; write it as user:password@host",
+    );
+  }
   if (userinfo === undefined) return { p: { ...input, address }, clear: false };
   const secrets = { ...input.secrets, [ADDRESS_AUTH]: userinfo };
   return { p: { ...input, address, secrets }, clear: input.secrets === null };
