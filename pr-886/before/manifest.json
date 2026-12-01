@@ -1,5 +1,5 @@
 {
-  "url": "http://127.0.0.1:39431",
+  "url": "http://127.0.0.1:35917",
   "warnings": [],
   "results": [
     {
@@ -49,7 +49,7 @@
       "width": 1440,
       "warnings": [],
       "png": "make-upload-retry-1440.png",
-      "gifBytes": 346506,
+      "gifBytes": 377453,
       "gif": "make-upload-retry-1440.gif"
     },
     {
@@ -87,7 +87,7 @@
       "width": 1440,
       "warnings": [],
       "png": "new-job-1440.png",
-      "gifBytes": 667642,
+      "gifBytes": 668046,
       "gif": "new-job-1440.gif"
     },
     {
@@ -95,7 +95,7 @@
       "width": 1440,
       "warnings": [],
       "png": "job-progress-1440.png",
-      "gifBytes": 865232,
+      "gifBytes": 544079,
       "gif": "job-progress-1440.gif"
     },
     {
@@ -133,7 +133,7 @@
       "width": 1440,
       "warnings": [],
       "png": "make-print-1440.png",
-      "gifBytes": 529307,
+      "gifBytes": 532337,
       "gif": "make-print-1440.gif"
     },
     {
@@ -190,7 +190,7 @@
       "width": 1440,
       "warnings": [],
       "png": "jobs-keys-1440.png",
-      "gifBytes": 670348,
+      "gifBytes": 700181,
       "gif": "jobs-keys-1440.gif"
     },
     {
@@ -336,7 +336,7 @@
       "width": 1440,
       "warnings": [],
       "png": "receipt-finish-wide-1440.png",
-      "gifBytes": 279902,
+      "gifBytes": 280973,
       "gif": "receipt-finish-wide-1440.gif"
     },
     {
@@ -344,7 +344,7 @@
       "width": 1440,
       "warnings": [],
       "png": "receipt-fail-wide-1440.png",
-      "gifBytes": 256371,
+      "gifBytes": 262078,
       "gif": "receipt-fail-wide-1440.gif"
     },
     {
@@ -478,7 +478,7 @@
       "width": 1440,
       "warnings": [],
       "png": "keyboard-1440.png",
-      "gifBytes": 809751,
+      "gifBytes": 807134,
       "gif": "keyboard-1440.gif"
     },
     {
@@ -594,7 +594,7 @@
       "width": 1440,
       "warnings": [],
       "png": "belt-expand-1440.png",
-      "gifBytes": 525001,
+      "gifBytes": 523374,
       "gif": "belt-expand-1440.gif"
     },
     {
@@ -602,7 +602,7 @@
       "width": 1440,
       "warnings": [],
       "png": "belt-motion-1440.png",
-      "gifBytes": 1329311,
+      "gifBytes": 1359470,
       "gif": "belt-motion-1440.gif"
     },
     {
@@ -610,7 +610,7 @@
       "width": 1440,
       "warnings": [],
       "png": "belt-motion-reduced-1440.png",
-      "gifBytes": 1389877,
+      "gifBytes": 1357649,
       "gif": "belt-motion-reduced-1440.gif"
     },
     {
@@ -642,7 +642,7 @@
       "width": 1440,
       "warnings": [],
       "png": "track-keys-1440.png",
-      "gifBytes": 286281,
+      "gifBytes": 285777,
       "gif": "track-keys-1440.gif"
     },
     {
@@ -680,7 +680,7 @@
       "width": 1440,
       "warnings": [],
       "png": "primitives-keys-1440.png",
-      "gifBytes": 392886,
+      "gifBytes": 392964,
       "gif": "primitives-keys-1440.gif"
     },
     {
@@ -724,7 +724,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printers-keys-1440.png",
-      "gifBytes": 935470,
+      "gifBytes": 955133,
       "gif": "printers-keys-1440.gif"
     },
     {
@@ -738,7 +738,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printers-add-1440.png",
-      "gifBytes": 827389,
+      "gifBytes": 811432,
       "gif": "printers-add-1440.gif"
     },
     {
@@ -782,7 +782,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printers-clear-secrets-1440.png",
-      "gifBytes": 754710,
+      "gifBytes": 775922,
       "gif": "printers-clear-secrets-1440.gif"
     },
     {
@@ -1044,7 +1044,7 @@
       "width": 1440,
       "warnings": [],
       "png": "motion-demo-1440.png",
-      "gifBytes": 341083,
+      "gifBytes": 371984,
       "gif": "motion-demo-1440.gif"
     },
     {
@@ -1232,7 +1232,7 @@
       "width": 1440,
       "warnings": [],
       "png": "jobs-arrows-keys-off-1440.png",
-      "gifBytes": 322750,
+      "gifBytes": 322691,
       "gif": "jobs-arrows-keys-off-1440.gif"
     },
     {
@@ -1276,7 +1276,7 @@
       "width": 1440,
       "warnings": [],
       "png": "print-handoff-wide-1440.png",
-      "gifBytes": 652000,
+      "gifBytes": 621435,
       "gif": "print-handoff-wide-1440.gif"
     },
     {
@@ -1302,7 +1302,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printer-back-wide-1440.png",
-      "gifBytes": 603305,
+      "gifBytes": 590881,
       "gif": "printer-back-wide-1440.gif"
     },
     {
@@ -1334,7 +1334,7 @@
       "width": 1440,
       "warnings": [],
       "png": "make-drop-stl-wide-1440.png",
-      "gifBytes": 407301,
+      "gifBytes": 416206,
       "gif": "make-drop-stl-wide-1440.gif"
     },
     {
@@ -1354,7 +1354,7 @@
       "width": 1440,
       "warnings": [],
       "png": "jobs-row-lands-wide-1440.png",
-      "gifBytes": 569098,
+      "gifBytes": 553644,
       "gif": "jobs-row-lands-wide-1440.gif"
     },
     {
@@ -1399,7 +1399,7 @@
       "width": 1440,
       "warnings": [],
       "png": "jobs-first-arrives-wide-1440.png",
-      "gifBytes": 216171,
+      "gifBytes": 213309,
       "gif": "jobs-first-arrives-wide-1440.gif"
     },
     {
@@ -1407,7 +1407,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printers-first-lands-wide-1440.png",
-      "gifBytes": 182186,
+      "gifBytes": 182560,
       "gif": "printers-first-lands-wide-1440.gif"
     },
     {
@@ -1451,7 +1451,7 @@
       "width": 1440,
       "warnings": [],
       "png": "jobs-older-busy-wide-1440.png",
-      "gifBytes": 239922,
+      "gifBytes": 228813,
       "gif": "jobs-older-busy-wide-1440.gif"
     },
     {
@@ -1459,7 +1459,7 @@
       "width": 1440,
       "warnings": [],
       "png": "settings-rows-wide-1440.png",
-      "gifBytes": 201253,
+      "gifBytes": 197808,
       "gif": "settings-rows-wide-1440.gif"
     },
     {
@@ -1475,7 +1475,7 @@
       "width": 1440,
       "warnings": [],
       "png": "settings-long-name-wide-1440.png",
-      "gifBytes": 243917,
+      "gifBytes": 242500,
       "gif": "settings-long-name-wide-1440.gif"
     },
     {
@@ -1501,7 +1501,7 @@
       "width": 1440,
       "warnings": [],
       "png": "printers-health-wide-1440.png",
-      "gifBytes": 530100,
+      "gifBytes": 530041,
       "gif": "printers-health-wide-1440.gif"
     },
     {
@@ -1527,7 +1527,7 @@
       "width": 1440,
       "warnings": [],
       "png": "jobs-failed-retry-wide-1440.png",
-      "gifBytes": 141170,
+      "gifBytes": 128366,
       "gif": "jobs-failed-retry-wide-1440.gif"
     },
     {
@@ -1541,6 +1541,20 @@
       "width": 1440,
       "warnings": [],
       "png": "jobs-retry-keys-1440.png"
+    },
+    {
+      "scene": "fresh-install-make-wide",
+      "width": 1440,
+      "warnings": [
+        "not on the base: it has no scene fresh-install-make-wide, so it is new on this PR"
+      ]
+    },
+    {
+      "scene": "fresh-install-jobs",
+      "width": 1440,
+      "warnings": [
+        "not on the base: it has no scene fresh-install-jobs, so it is new on this PR"
+      ]
     },
     {
       "scene": "make-upload-too-big",
@@ -1601,7 +1615,7 @@
       "width": 390,
       "warnings": [],
       "png": "make-upload-retry-390.png",
-      "gifBytes": 391752,
+      "gifBytes": 363501,
       "gif": "make-upload-retry-390.gif"
     },
     {
@@ -1639,7 +1653,7 @@
       "width": 390,
       "warnings": [],
       "png": "new-job-390.png",
-      "gifBytes": 643644,
+      "gifBytes": 674980,
       "gif": "new-job-390.gif"
     },
     {
@@ -1647,7 +1661,7 @@
       "width": 390,
       "warnings": [],
       "png": "job-progress-390.png",
-      "gifBytes": 462492,
+      "gifBytes": 562533,
       "gif": "job-progress-390.gif"
     },
     {
@@ -1734,7 +1748,7 @@
       "width": 390,
       "warnings": [],
       "png": "jobs-keys-390.png",
-      "gifBytes": 1052416,
+      "gifBytes": 1074008,
       "gif": "jobs-keys-390.gif"
     },
     {
@@ -1892,7 +1906,7 @@
       "width": 390,
       "warnings": [],
       "png": "receipt-finish-phone-390.png",
-      "gifBytes": 292601,
+      "gifBytes": 292599,
       "gif": "receipt-finish-phone-390.gif"
     },
     {
@@ -2008,7 +2022,7 @@
       "width": 390,
       "warnings": [],
       "png": "keyboard-390.png",
-      "gifBytes": 1028919,
+      "gifBytes": 1033714,
       "gif": "keyboard-390.gif"
     },
     {
@@ -2130,7 +2144,7 @@
       "width": 390,
       "warnings": [],
       "png": "track-keys-390.png",
-      "gifBytes": 519456,
+      "gifBytes": 523902,
       "gif": "track-keys-390.gif"
     },
     {
@@ -2174,7 +2188,7 @@
       "width": 390,
       "warnings": [],
       "png": "primitives-keys-390.png",
-      "gifBytes": 617702,
+      "gifBytes": 617292,
       "gif": "primitives-keys-390.gif"
     },
     {
@@ -2218,7 +2232,7 @@
       "width": 390,
       "warnings": [],
       "png": "printers-keys-390.png",
-      "gifBytes": 1421566,
+      "gifBytes": 1399561,
       "gif": "printers-keys-390.gif"
     },
     {
@@ -2232,7 +2246,7 @@
       "width": 390,
       "warnings": [],
       "png": "printers-add-390.png",
-      "gifBytes": 1205965,
+      "gifBytes": 1209257,
       "gif": "printers-add-390.gif"
     },
     {
@@ -2264,7 +2278,7 @@
       "width": 390,
       "warnings": [],
       "png": "printers-clear-secrets-390.png",
-      "gifBytes": 1165502,
+      "gifBytes": 1165480,
       "gif": "printers-clear-secrets-390.gif"
     },
     {
@@ -2525,7 +2539,7 @@
       "width": 390,
       "warnings": [],
       "png": "motion-sheet-390.png",
-      "gifBytes": 466736,
+      "gifBytes": 458821,
       "gif": "motion-sheet-390.gif"
     },
     {
@@ -2653,7 +2667,7 @@
       "width": 390,
       "warnings": [],
       "png": "jobs-arrows-keys-off-390.png",
-      "gifBytes": 537189,
+      "gifBytes": 539003,
       "gif": "jobs-arrows-keys-off-390.gif"
     },
     {
@@ -2697,7 +2711,7 @@
       "width": 390,
       "warnings": [],
       "png": "print-handoff-phone-390.png",
-      "gifBytes": 620545,
+      "gifBytes": 621278,
       "gif": "print-handoff-phone-390.gif"
     },
     {
@@ -2711,7 +2725,7 @@
       "width": 390,
       "warnings": [],
       "png": "printer-back-phone-390.png",
-      "gifBytes": 946164,
+      "gifBytes": 948134,
       "gif": "printer-back-phone-390.gif"
     },
     {
@@ -2725,7 +2739,7 @@
       "width": 390,
       "warnings": [],
       "png": "make-drop-stl-phone-390.png",
-      "gifBytes": 481384,
+      "gifBytes": 486021,
       "gif": "make-drop-stl-phone-390.gif"
     },
     {
@@ -2753,7 +2767,7 @@
       "width": 390,
       "warnings": [],
       "png": "jobs-first-arrives-phone-390.png",
-      "gifBytes": 390750,
+      "gifBytes": 391128,
       "gif": "jobs-first-arrives-phone-390.gif"
     },
     {
@@ -2761,7 +2775,7 @@
       "width": 390,
       "warnings": [],
       "png": "printers-first-lands-phone-390.png",
-      "gifBytes": 344450,
+      "gifBytes": 346242,
       "gif": "printers-first-lands-phone-390.gif"
     },
     {
@@ -2787,7 +2801,7 @@
       "width": 390,
       "warnings": [],
       "png": "jobs-older-busy-phone-390.png",
-      "gifBytes": 368207,
+      "gifBytes": 370104,
       "gif": "jobs-older-busy-phone-390.gif"
     },
     {
@@ -2795,7 +2809,7 @@
       "width": 390,
       "warnings": [],
       "png": "settings-rows-phone-390.png",
-      "gifBytes": 283289,
+      "gifBytes": 289366,
       "gif": "settings-rows-phone-390.gif"
     },
     {
@@ -2803,7 +2817,7 @@
       "width": 390,
       "warnings": [],
       "png": "job-page-phone-390.png",
-      "gifBytes": 244567,
+      "gifBytes": 246789,
       "gif": "job-page-phone-390.gif"
     },
     {
@@ -2811,7 +2825,7 @@
       "width": 390,
       "warnings": [],
       "png": "settings-long-name-phone-390.png",
-      "gifBytes": 293835,
+      "gifBytes": 257388,
       "gif": "settings-long-name-phone-390.gif"
     },
     {
@@ -2819,7 +2833,7 @@
       "width": 390,
       "warnings": [],
       "png": "tab-order-phone-390.png",
-      "gifBytes": 232481,
+      "gifBytes": 259205,
       "gif": "tab-order-phone-390.gif"
     },
     {
@@ -2833,7 +2847,7 @@
       "width": 390,
       "warnings": [],
       "png": "printers-health-phone-390.png",
-      "gifBytes": 886095,
+      "gifBytes": 885981,
       "gif": "printers-health-phone-390.gif"
     },
     {
@@ -2861,6 +2875,13 @@
       "png": "jobs-failed-retry-phone-390.png",
       "gifBytes": 252547,
       "gif": "jobs-failed-retry-phone-390.gif"
+    },
+    {
+      "scene": "fresh-install-make-phone",
+      "width": 390,
+      "warnings": [
+        "not on the base: it has no scene fresh-install-make-phone, so it is new on this PR"
+      ]
     }
   ]
 }
