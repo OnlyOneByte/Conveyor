@@ -8,7 +8,7 @@
   export let error = "";
   export let name = "";
   const id = uid("select");
-  $: described = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ");
+  $: described = [error && `${id}-error`, hint && `${id}-hint`].filter(Boolean).join(" ");
 </script>
 
 <div class="field">
@@ -16,8 +16,8 @@
   <select {id} name={name || undefined} bind:value class:bad={error} aria-invalid={error ? "true" : undefined} aria-describedby={described || undefined}>
     {#each options as option (option.value)}<option value={option.value}>{option.label}</option>{/each}
   </select>
-  {#if hint}<p id="{id}-hint" class="hint">{hint}</p>{/if}
   {#if error}<p id="{id}-error" class="error">{error}</p>{/if}
+  {#if hint}<p id="{id}-hint" class="hint">{hint}</p>{/if}
 </div>
 
 <style>

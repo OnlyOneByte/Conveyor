@@ -140,7 +140,12 @@ test("one page's change captures only the scenes that reach it", () => {
   for (const scene of ["make-drop-stl-wide", "make-drop-stl-phone", "make-drop-wrong"])
     expect(drop).toContain(scene);
   const row = named("packages/web/src/lib/components/JobRow.svelte");
-  for (const scene of ["jobs-row-lands-wide", "jobs-row-revisit", "jobs-row-filter"])
+  for (const scene of [
+    "jobs-row-lands-wide",
+    "jobs-row-lands-reduced",
+    "jobs-row-revisit",
+    "jobs-row-filter",
+  ])
     expect(row).toContain(scene);
   const empty = named("packages/web/src/lib/components/JobsState.svelte");
   for (const scene of ["jobs-empty-belt", "jobs-empty-belt-reduced", "jobs-first-arrives-wide"])
