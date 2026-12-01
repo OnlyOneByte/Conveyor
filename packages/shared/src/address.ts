@@ -21,14 +21,19 @@ export function redactAddress(text: string): string {
   return text.replace(USERINFO, "$1***@");
 }
 
-const AUTHORITY_USERINFO = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)?([^/]*)@/i;
 const AUTHORITY_START = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
+const WITH_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 export function splitUserinfo(address: string): { address: string; userinfo?: string } {
-  const match = address.match(AUTHORITY_USERINFO);
-  if (!match) return { address };
-  const stripped = `${match[1] ?? ""}${address.slice(match[0].length)}`;
-  return match[2] ? { address: stripped, userinfo: match[2] } : { address: stripped };
+  const start = address.match(AUTHORITY_START)?.[0].length ?? 0;
+  const rest = address.slice(start);
+  const stop = WITH_SCHEME.test(address) ? rest.search(/[/?#\\]/) : rest.indexOf("/");
+  const authority = stop === -1 ? rest : rest.slice(0, stop);
+  const at = authority.lastIndexOf("@");
+  if (at === -1) return { address };
+  const stripped = `${address.slice(0, start)}${rest.slice(at + 1)}`;
+  const userinfo = authority.slice(0, at);
+  return userinfo ? { address: stripped, userinfo } : { address: stripped };
 }
 
 const NOT_USERINFO = /[^A-Za-z0-9\-._~!$&'()*+,;=:%]/g;
@@ -118,9 +123,8 @@ export function hostPortOf(address: string): string {
 }
 
 export function addressParts(address: string): { host: string; path: string } {
-  const bare = address.replace(/^\/\//, "");
+  const bare = splitUserinfo(address).address.replace(/^\/\//, "");
   const slash = bare.indexOf("/");
-  const authority = slash === -1 ? bare : bare.slice(0, slash);
-  const path = slash === -1 ? "" : bare.slice(slash);
-  return { host: authority.slice(authority.lastIndexOf("@") + 1), path };
+  const host = slash === -1 ? bare : bare.slice(0, slash);
+  return { host, path: slash === -1 ? "" : bare.slice(slash) };
 }

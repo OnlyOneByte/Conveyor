@@ -360,8 +360,10 @@ Callers import from `@conveyor/shared/db` only; the module split is not part of 
 A `Printer` carries only `hasSecrets`, and its `address` never holds a `user:pass@`: `dbUpsertPrinter` and
 `moveAddressUserinfo` (run by `openDb`) move that into the secrets as `addressAuth`, and the worker's
 `resolvePrinterTarget` puts it back into the address it hands the transport (`splitUserinfo` and
-`withUserinfo` in `address.ts`). `splitUserinfo` ends the userinfo at the last `@` before the first `/`, the same place the address check
-ends it, so a password holding `#` or `?` is split too. `withUserinfo` replaces a lone surrogate and percent-encodes every character a URL's userinfo can't hold
+`withUserinfo` in `address.ts`). `splitUserinfo` is the one place that finds where the userinfo ends: at the last `@` of the authority, which
+ends at the first `/`, `?`, `#` or `\` after a scheme (as WHATWG URLs do) and at the first `/` without one.
+`printerHost` and `addressParts` read the address `splitUserinfo` leaves, so the host the check approves is
+always the host that is stored and connected to. `withUserinfo` replaces a lone surrogate and percent-encodes every character a URL's userinfo can't hold
 (`@`, `/`, `?`, `#` and the like), so a saved `addressAuth` such as `x@evil.example/` stays userinfo and the
 host stays the saved one. `markSubmitted` stores the print handle's address without the userinfo, and a
 resumed run puts it back from the printer target when the host is unchanged. The worker's `settleError` and
