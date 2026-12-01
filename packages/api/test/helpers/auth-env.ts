@@ -7,8 +7,8 @@ export const AUTH_TEST_SECRET = "auth-unit-test-secret-auth-unit-test-secret";
 
 const KEYS = ["CONVEYOR_AUTH", "CONVEYOR_PASSWORD", "CONVEYOR_AUTH_SECRET", "DB_PATH", "DATA_DIR"];
 
-export function useAuthTestEnv(prefix: string): { dir: string; restore(): void } {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+export function useAuthTestEnv(): { dir: string; restore(): void } {
+  const dir = mkdtempSync(join(tmpdir(), "conveyor-api-auth-"));
   const previous = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
   Object.assign(process.env, {
     CONVEYOR_AUTH: "enabled",

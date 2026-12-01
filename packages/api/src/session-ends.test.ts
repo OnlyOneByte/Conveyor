@@ -5,7 +5,7 @@ import websocket from "@fastify/websocket";
 import Fastify from "fastify";
 import { AUTH_TEST_SECRET, useAuthTestEnv } from "../test/helpers/auth-env.ts";
 
-const env = useAuthTestEnv("conveyor-api-session-ends-");
+const env = useAuthTestEnv();
 const auth = await import("./auth");
 const { PUBLIC_ROUTE, registerAuthGuard, registerAuthRoutes } = await import("./routes/auth");
 
@@ -32,7 +32,10 @@ function expiringAt(exp: number): string {
   return `${data}.${createHmac("sha256", AUTH_TEST_SECRET).update(data).digest("base64url")}`;
 }
 
-async function feed(path: string, token?: string): Promise<{ closed: Promise<number> }> {
+async function feed(
+  path: string,
+  token?: string,
+): Promise<{ closed: Promise<number>; ws: WebSocket }> {
   const headers = token ? { cookie: `conveyor_session=${token}` } : undefined;
   const ws = new WebSocket(`${base}${path}`, { headers });
   const closed = new Promise<number>((resolve) => {
@@ -42,7 +45,7 @@ async function feed(path: string, token?: string): Promise<{ closed: Promise<num
     ws.onmessage = () => resolve();
     ws.onerror = () => reject(new Error(`${path} failed to open`));
   });
-  return { closed };
+  return { closed, ws };
 }
 
 const within = <T>(ms: number, wait: Promise<T>) =>
@@ -65,6 +68,21 @@ describe("a WebSocket upgraded with a session", () => {
   test("closes with 4401 once its session expires", async () => {
     const { closed } = await feed("/feed", expiringAt(Date.now() + 300));
     expect(await within(3000, closed)).toBe(JOB_STREAM_CLOSE.sessionEnded);
+  });
+
+  test("that closes drops its watch and clears its expiry timer", async () => {
+    const setTimer = spyOn(globalThis, "setTimeout");
+    const clearTimer = spyOn(globalThis, "clearTimeout");
+    const { closed, ws } = await feed("/feed", expiringAt(Date.now() + 60_000));
+    const index = setTimer.mock.calls.findIndex(([, ms]) => Number(ms) > 59_000);
+    const timer = setTimer.mock.results[index]?.value;
+    ws.close();
+    await closed;
+    await Bun.sleep(50);
+    const cleared = clearTimer.mock.calls.some(([id]) => id === timer);
+    setTimer.mockRestore();
+    clearTimer.mockRestore();
+    expect([index >= 0, cleared]).toEqual([true, true]);
   });
 
   test("on a public route without a session, stays open", async () => {

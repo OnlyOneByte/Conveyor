@@ -78,6 +78,13 @@ describe("sessions", () => {
     expect(await status(base, cookie)).toBe(401);
   });
 
+  test("logout revokes both of two valid session cookies, the host's and a sibling-shared one", async () => {
+    const base = await boot(PASSWORD);
+    const [host, shared] = [await login(base, PASSWORD), await login(base, PASSWORD)];
+    expect((await logout(base, `${host}; ${shared}`)).status).toBe(200);
+    expect([await status(base, host), await status(base, shared)]).toEqual([401, 401]);
+  });
+
   test("API responses carry the security headers", async () => {
     const base = await boot(PASSWORD);
     const res = await fetch(`${base}/health`);

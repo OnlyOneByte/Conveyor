@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import Fastify from "fastify";
 import { useAuthTestEnv } from "../test/helpers/auth-env.ts";
 
-const env = useAuthTestEnv("conveyor-api-auth-");
+const env = useAuthTestEnv();
 const auth = await import("./auth");
 const { PUBLIC_ROUTE, registerAuthGuard, registerAuthRoutes } = await import("./routes/auth");
 const { openDb } = await import("@conveyor/shared/db");
