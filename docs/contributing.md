@@ -270,7 +270,10 @@ change in their own PR and need a second, independent review; the list and the g
 ### Settings drift
 
 `scripts/checks/env-settings.test.ts` runs in `bun test`, with its scanner and exception tables in `env-settings.ts`. It keeps the settings the API and worker read in step with
-`docs/self-hosting.md`, `.env.example` and `docker-compose.yml`.
+`docs/self-hosting.md`, `.env.example` and `docker-compose.yml`. Beside it, `scripts/checks/env-shipped.test.ts` keeps
+the dev-only settings and any Bun preload (`test-env`, `--preload`, `--require`, `--import`, `bun -r`, `BUN_OPTIONS`)
+out of `docker-compose.yml`, `.env.example`, `scripts/docker-entrypoint.sh` and every `packages/*/Dockerfile`, with
+Dockerfile continuation lines joined first, and keeps `preload` under `[test]` in `bunfig.toml`.
 
 - **What it finds:** in the non-test sources of `packages/api`, `packages/worker`, `packages/shared` and `plugins/*/*`:
   - `env.NAME`, `env?.NAME`, `env["NAME"]` and `env?.["NAME"]`, on `env` or `process.env`;
