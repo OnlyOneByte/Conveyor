@@ -248,10 +248,10 @@ instead, and also made every pair of PRs that shrank neighbouring entries confli
    `area/*` label.
 5. **UI changes** attach before and after screenshots (and a GIF for motion) under `## Visuals`, with the
    head sha on the `Provenance:` line.
-6. **CI** runs `lint`, `format`, `audit`, `typecheck`, `bundle`, `test`, `no-comments`, `file-size`, the three Docker builds, `orca slice`, `compose`, which
-   brings the whole stack up in Redis mode (`CONVEYOR_QUEUE=redis`, `COMPOSE_PROFILES=redis`) and checks it through
-   Caddy, and `compose (sqlite queue)`, which brings it up with the default settings, no Redis, and runs a job to
-   done. Both queues stay tested on every PR. A new push cancels the older run for the same PR,
+6. **CI** runs `lint`, `format`, `audit`, `typecheck`, `bundle`, `test`, `no-comments`, `file-size`, the three Docker builds, `orca slice`, and `compose`, which
+   brings the whole stack up with the default settings, checks that Redis doesn't start and the api and worker run
+   the SQLite queue, runs a job to done through Caddy, and checks the stack's hardening, starting the `redis`
+   profile's service only for its own check. A new push cancels the older run for the same PR,
    and a new push to `main` cancels any older `main` push run, queued or running, so runner slots go to the
    newest commit. Scheduled runs, manual runs and re-runs of a `main` push run each get a group of their own:
    they never cancel the head's push run, and pushes never cancel them.
@@ -428,10 +428,11 @@ it goes to review:
    and commit for each bumped action.
 4. For any Redis bump, a new digest or a new major, bump the pins Dependabot doesn't update in the same PR: the `test` job's `redis` service
    in `.github/workflows/ci.yml`, `tools/visual/stack.ts` (`redisContainer`), `tools/visual/stack.test.ts`, and
-   the local `docker run --rm -p 6379:6379 redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483` hint under "Before you push" on this page. The
-   `lint` job's "One Redis image in every pin" step (`bun scripts/checks/redis-pins.ts`) fails while any of these, or `docker-compose.yml`, has no Redis image reference or names a different one. A Docker Hub prefix (`docker.io/library/`) reads as the same image; any other registry or namespace is a different one.
+   the local `docker run --rm -p 6379:6379 redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483` hint under "Before you push" on this page.
+   The
+   `lint` job's "One Redis image in every pin" step (`bun scripts/checks/redis-pins.ts`) fails while any of these, or `docker-compose.yml`'s `redis` service, has no Redis image reference or names a different one. A Docker Hub prefix (`docker.io/library/`) reads as the same image; any other registry or namespace is a different one. The check stays while the `redis` profile ships for the move from the retired Redis queue, and goes with it (#894).
    Then check the upgrade on an existing data volume before merging. The CI `compose` job pre-seeds only the
-   Caddy volumes and starts Redis on a fresh one, so it can't catch a volume the new Redis can't read, and once
+   Caddy volumes and starts the `redis` profile's service only for its hardening check, on a fresh volume, so it can't catch a volume the new Redis can't read, and once
    the new Redis has rewritten the volume, going back to the old image may not work.
 
    Run it through `docker compose`, not a bare `docker run`. Compose starts Redis as uid `999:1000` with a
