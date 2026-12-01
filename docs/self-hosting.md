@@ -42,6 +42,8 @@ Conveyor runs as a Docker Compose stack: Caddy (TLS and routing), `web` (the PWA
 
 5. Open <https://localhost> on the host machine and sign in with `CONVEYOR_PASSWORD`. Caddy serves `localhost` with its internal CA, so the browser asks you to trust the certificate once.
 
+6. Add your printer. A new install starts with the bundled slicer profiles and no printers, so Make and Printers both offer **Add a printer**. An install that already has printers keeps them.
+
 Keep `.env` out of version control. It is already in `.gitignore`.
 
 ## Authentication is on by default
@@ -630,6 +632,7 @@ certificate, add `-k` or trust its root ([HTTPS on the LAN](#https-on-the-lan-tr
 - `DATA_DIR` and `DB_PATH` default to `/data` and `/data/conveyor.db`, and the folder isn't created for you: `mkdir -p data`, then `DATA_DIR="$PWD/data" DB_PATH="$PWD/data/conveyor.db"` from the repo root.
 - `REDIS_URL` defaults to `redis://redis:6379`, the Compose service name; point it at your Redis, for example `redis://127.0.0.1:6379`.
 - `CONVEYOR_PROFILES_ROOT` defaults to `/profiles`; set it to `"$PWD/profiles"` so the worker finds the bundled profiles.
+- `CONVEYOR_SEED_DEMO_PRINTERS=1` gives a new database two demo printers, "Garage Klipper" and "Elegoo Neptune", pointed at `127.0.0.1`. The tests and the visual stack set it. Leave it unset outside development: without it, a new database gets no printers. It never adds printers to a database that has been opened before.
 
 The [README](../README.md#toolchain) has the full stub-mode commands.
 

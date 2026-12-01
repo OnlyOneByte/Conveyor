@@ -38,7 +38,8 @@
   );
   $: rows = groups.flatMap((g) => g.rows);
   $: current = rows.find((row) => row.id === chosen) ?? rows[0];
-  $: if (loaded && !down && !rows.length && filter === "all" && since === undefined) waited = true;
+  $: none = loaded && !down && !rows.length && filter === "all" && since === undefined;
+  $: if (none) waited = true;
 
   async function choose(next: Filter) {
     [chosen, waited] = [undefined, false];
@@ -110,12 +111,14 @@
 <section class="jobs" bind:this={root}>
   <h1>Jobs</h1>
   {#if since !== undefined}<p class="today">Today only · <a href="/jobs">Show all jobs</a></p>{/if}
-  <div class="pills" role="group" aria-label="Filter jobs">
-    {#each FILTERS as f (f.id)}
-      {@const n = down ? null : pillCount(f.id, live.length, counts)}
-      <button type="button" class="pill" aria-pressed={filter === f.id} on:click={() => choose(f.id)}>{f.label}{#if n !== null}<span class="n">{n}</span>{/if}</button>
-    {/each}
-  </div>
+  {#if !none}
+    <div class="pills" role="group" aria-label="Filter jobs">
+      {#each FILTERS as f (f.id)}
+        {@const n = down ? null : pillCount(f.id, live.length, counts)}
+        <button type="button" class="pill" aria-pressed={filter === f.id} on:click={() => choose(f.id)}>{f.label}{#if n !== null}<span class="n">{n}</span>{/if}</button>
+      {/each}
+    </div>
+  {/if}
   {#if !loaded}<JobsState kind="loading" {filter} />{:else if down}<JobsState kind="down" {filter} retry={reload} />{/if}
   {#if loaded && !down && !rows.length}<JobsState kind="empty" {filter} today={since !== undefined} />
   {:else if rows.length}

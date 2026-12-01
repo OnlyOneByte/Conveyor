@@ -43,7 +43,7 @@ from the repo root:
 ```bash
 mkdir -p data
 export DATA_DIR="$PWD/data" DB_PATH="$PWD/data/conveyor.db" CONVEYOR_PROFILES_ROOT="$PWD/profiles"
-export REDIS_URL=redis://127.0.0.1:6379 CONVEYOR_ENGINE_STUB=1
+export REDIS_URL=redis://127.0.0.1:6379 CONVEYOR_ENGINE_STUB=1 CONVEYOR_SEED_DEMO_PRINTERS=1
 bun run dev:worker                          # in one shell
 CONVEYOR_AUTH=disabled bun run dev:api      # in another, after the same two exports
 ```

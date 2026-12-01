@@ -38,7 +38,7 @@ BASE_PORT=$(free_port)
 HEAD_PORT=$(free_port)
 export API_PORT WEB_BASE_PORT WEB_HEAD_PORT BASE_PORT HEAD_PORT
 
-(cd "$head/packages/api" && exec env CONVEYOR_AUTH=disabled CONVEYOR_QUEUE=sqlite \
+(cd "$head/packages/api" && exec env CONVEYOR_AUTH=disabled CONVEYOR_QUEUE=sqlite CONVEYOR_SEED_DEMO_PRINTERS=1 \
   CONVEYOR_HOST=127.0.0.1 PORT="$API_PORT" DATA_DIR="$data" DB_PATH="$data/conveyor.db" \
   CONVEYOR_PROFILES_ROOT="$head/profiles" bun src/index.ts) > "$out/api.log" 2>&1 &
 pids+=("$!")

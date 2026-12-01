@@ -63,7 +63,7 @@
       <p class="none">{offline ? OFFLINE : IDLE}</p>
     {/each}
     <div class="bins">
-      <a class="done" href="/jobs?day=today">{BINS.finished}<span class="n">{today(finishedToday ?? 0)}</span></a>
+      <a class="done" class:zero={!finishedToday} href="/jobs?day=today">{BINS.finished}<span class="n">{today(finishedToday ?? 0)}</span></a>
       {#if (open || closing) && needs.length}<NeedsYou jobs={needs} {onAction} />{/if}
     </div>
   </div>
@@ -101,5 +101,6 @@
   .bins :global(.needs) { min-height: 44px; }
   .bins :global(.tray) { position: static; grid-column: 1 / -1; width: auto; box-shadow: none; }
   .done { display: flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s2-5); border: 1.5px solid var(--ok); border-radius: var(--r-inner); background: var(--paper); color: var(--ok); font-size: var(--fs-chip); font-weight: 700; text-decoration: none; }
+  .done.zero { border-color: var(--field-line); color: var(--muted); }
   .n { margin-left: auto; font: 500 var(--fs-mono) var(--mono); color: var(--muted); }
 </style>

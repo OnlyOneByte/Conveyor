@@ -16,6 +16,7 @@ import {
 import { DEFAULT_PRINTERS, DEFAULT_PROFILES } from "./seed";
 
 const dirs: string[] = [];
+const DEMO = { CONVEYOR_SEED_DEMO_PRINTERS: "1" };
 
 function freshPath(): string {
   const dir = mkdtempSync(join(tmpdir(), "conveyor-db-"));
@@ -33,10 +34,24 @@ afterEach(() => {
 });
 
 describe("openDb seeding", () => {
-  test("seeds the default catalog on a fresh database", () => {
-    const db = openDb(freshPath());
-    expect(dbListPrinters(db)).toHaveLength(DEFAULT_PRINTERS.length);
+  test("a fresh production database gets the bundled profiles and no printers", () => {
+    const db = openDb(freshPath(), {});
+    expect(dbListPrinters(db)).toEqual([]);
     expect(dbListProfiles(db)).toHaveLength(DEFAULT_PROFILES.length);
+  });
+
+  test("CONVEYOR_SEED_DEMO_PRINTERS=1 seeds the demo printers too", () => {
+    const db = openDb(freshPath(), DEMO);
+    const ids = (list: { id: string }[]) => list.map((p) => p.id).sort();
+    expect(ids(dbListPrinters(db))).toEqual(ids(DEFAULT_PRINTERS));
+    expect(dbListProfiles(db)).toHaveLength(DEFAULT_PROFILES.length);
+  });
+
+  test("only the exact value 1 turns the demo printers on", () => {
+    for (const value of ["", "0", "true", "yes"]) {
+      const db = openDb(freshPath(), { CONVEYOR_SEED_DEMO_PRINTERS: value });
+      expect(dbListPrinters(db)).toEqual([]);
+    }
   });
 
   test("reopens cleanly after every printer is deleted and keeps zero printers", () => {
@@ -74,7 +89,7 @@ describe("openDb seeding", () => {
 
   test("boots an old database with printers but no profiles without seeding", () => {
     const path = freshPath();
-    const db = openDb(path);
+    const db = openDb(path, DEMO);
     for (const p of dbListProfiles(db)) dbDeleteProfile(db, p.id);
     db.exec("DROP TABLE meta");
 
@@ -94,7 +109,11 @@ describe("openDb seeding", () => {
 await Bun.sleep(Math.max(0, ${startAt} - Date.now()));
 openDb(${JSON.stringify(path)});`;
     const procs = [0, 1, 2].map(() =>
-      Bun.spawn([process.execPath, "-e", script], { stdout: "ignore", stderr: "pipe" }),
+      Bun.spawn([process.execPath, "-e", script], {
+        env: { ...process.env, CONVEYOR_SEED_DEMO_PRINTERS: "1" },
+        stdout: "ignore",
+        stderr: "pipe",
+      }),
     );
     const results = await Promise.all(
       procs.map(async (p) => ({
@@ -113,10 +132,10 @@ openDb(${JSON.stringify(path)});`;
 describe("openDb's shared handle", () => {
   test("is opened again when someone closed it, instead of being handed out closed", () => {
     const path = freshPath();
-    const first = openDb(path);
-    expect(openDb(path)).toBe(first);
+    const first = openDb(path, DEMO);
+    expect(openDb(path, DEMO)).toBe(first);
     first.close();
-    const again = openDb(path);
+    const again = openDb(path, DEMO);
     expect(again).not.toBe(first);
     expect(dbListPrinters(again)).toHaveLength(DEFAULT_PRINTERS.length);
   });
