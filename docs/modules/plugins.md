@@ -94,7 +94,7 @@ by the worker and passed to `slice()` as a `ProfileRef`, so they need not be lis
   failing later in transport. The web's `failureText` reads that stderr line as a model that doesn't fit the
   bed.
 - `gcodeFlavor: "klipper"` declares the adapter's contract for job validation; the emitted flavor really comes
-  from `gcode_flavor` in the loaded bundle, and the bundled defaults ship klipper.
+  from `gcode_flavor` in the loaded bundle: `prusa-klipper-pla-0.2` ships klipper and `prusa-marlin-pla-0.2` ships marlin.
 
 ## Transports
 
@@ -138,7 +138,7 @@ dropped. Two guards apply to every upload:
 - For the second kind:
   1. A leading `//` is dropped.
   2. The text before the first `/` is the authority, and anything up to its last `@` is userinfo, which is
-     dropped. `fetch` dropped it on main too, so no `Authorization` header is sent either way.
+     dropped, so no `Authorization` header is sent.
   3. What remains is parsed as host and port, port 80 by default, and becomes `http://` plus
      `formatHostPort(host, port)`, so a bare IPv6 address is bracketed.
   4. The path is kept, minus one trailing `/`.
@@ -146,10 +146,14 @@ dropped. Two guards apply to every upload:
   reason quotes the whole address, redacted, so a password that contains `/` is never partly quoted. An
   address with a control character or line break inside it is rejected; surrounding whitespace is trimmed.
 - Saving a printer checks only its host against the address rule, so every form that worked before still
-  does: `//host/path` and `user:pass@host[/path]` included.
+  does: `//host/path` and `user:pass@host[/path]` included. A `user:pass@` is moved into the printer's encrypted
+  secrets as `addressAuth` when it is saved, and the worker puts it back only in the address it hands the transport
+  ([api.md](api.md#catalog-and-history-routescatalogts-routescatalog-contentts)). **Clear saved secrets** removes it.
 - Auth: `submit()` sends `X-Api-Key` from `printer.secrets.apiKey` (or `moonrakerApiKey`). The worker passes
   the same printer to `status()` and `cancel()`, which send that key too. A printer with no saved key gets
-  none: the worker's environment key is never sent, so a printer pointed at a new host can't collect it. The
+  none. `MOONRAKER_API_KEY` is no longer read: on the first start after the upgrade, the worker saves it once as the
+  `apiKey` of every Moonraker printer that had no key (`retireEnvMoonrakerKey`). After that it only logs a warning
+  while the variable is set, so a printer pointed at a new host can't collect it. The
   saved key follows the printer only while its address and software stay the same (#663). Without a key, add
   the worker host to Moonraker's `trusted_clients`.
 - Status polls `print_stats.state` every `MOONRAKER_POLL_MS` (default 2000, read when the status stream starts; it must be a whole number above 0). Klipper states are `standby`,

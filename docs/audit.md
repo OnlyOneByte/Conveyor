@@ -24,7 +24,9 @@ Work from a fresh `origin/main`. Every item is checked or written down as a find
    symbol is still exported (`git grep -n "export .*<symbol>"`).
 4. **Architecture.** [architecture.md](architecture.md) matches the code: services in `docker-compose.yml`,
    packages and their imports, routes in `packages/api/src/routes/`, job states in `packages/shared/src/job.ts`.
-5. **Env and config.** Every environment variable the code reads is documented, and every documented
+5. **Env and config.** `scripts/checks/env-settings.test.ts` (in `bun test`; see
+   [contributing.md](contributing.md#settings-drift)) checks this mechanically: confirm it passes, then check that each
+   documented default and range still matches the code. Every environment variable the code reads is documented, and every documented
    variable is still read. The grep catches `process.env.X`, `Bun.env.X`, an injected `env.X` and `env["X"]`:
    `git grep -ohE '\benv(\.|\[")[A-Z_]+' -- packages plugins scripts tools | sort -u`. It misses a name passed in
    as a string, such as `positiveSetting("MOONRAKER_STATUS_TIMEOUT_MS", …)`, so also run

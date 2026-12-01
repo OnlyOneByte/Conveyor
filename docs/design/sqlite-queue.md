@@ -514,8 +514,8 @@ SELECT seq, event FROM job_events WHERE job_id = ? AND seq > ? ORDER BY seq LIMI
 
 | Phase | Processes | Compose services |
 |---|---|---|
-| Today | api, worker, redis | caddy, web, api, worker, redis |
-| Until Redis is removed | api and worker share `/data/conveyor.db` | caddy, web, api, worker (redis until PR 9) |
+| Before #19 | api, worker, redis | caddy, web, api, worker, redis |
+| Now, until PR 9 removes Redis | api and worker share `/data/conveyor.db` | caddy, web, api, worker; `redis` only with the `redis` profile (`CONVEYOR_QUEUE=redis`) |
 | Last PR | `conveyor serve` runs the api and an in-process worker; `conveyor work` runs a worker alone | caddy, web, conveyor |
 | UI rewrite (separate) | the app serves the SPA too | conveyor, plus optional caddy |
 

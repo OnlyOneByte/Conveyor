@@ -10,8 +10,10 @@ git submodule update --init  # scad/ (gridfinity-rebuilt-openscad)
 bun install
 ```
 
-Run the whole stack with `docker compose up --build`. To run without engines (no OpenSCAD or slicer), start
-a local Redis and use stub mode:
+Run the whole stack with `docker compose up --build`. To run without engines (no OpenSCAD or slicer), use
+stub mode. The default SQLite queue needs no Redis. Set the variables in
+[self-hosting.md](self-hosting.md#local-development-without-docker) for both processes first (auth, an absolute
+`DATA_DIR` and `DB_PATH`, `CONVEYOR_PROFILES_ROOT`):
 
 ```bash
 CONVEYOR_ENGINE_STUB=1 CONVEYOR_SEED_DEMO_PRINTERS=1 bun run dev:worker
@@ -436,7 +438,8 @@ it goes to review:
    read-only root filesystem and only `/data` writable, as in production. A bare run as root would hide a new
    image that can't write the volume the old one left behind.
 
-   1. On `main` (the old tag), start the stack, then stop the worker so a job stays queued:
+   1. On `main` (the old tag), run the stack in Redis mode, then stop the worker so a job stays queued:
+      `export CONVEYOR_QUEUE=redis COMPOSE_PROFILES=redis` (keep both set for every step below), then
       `docker compose up -d` and `docker compose stop worker`.
    2. Seed a probe key and a queued job. Run `docker compose exec redis redis-cli SET conveyor:upgrade-probe 1`,
       log in, submit a job with `POST /api/jobs`, and note its `jobId`.

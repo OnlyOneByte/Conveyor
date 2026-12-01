@@ -224,8 +224,8 @@ row cannot turn the whole list into a 500. The limits are `DEFAULT_TAIL`; tests 
   hence the hook. A host that is not a plain name or IPv4 address with an optional port leaves the policy at
   `'self'`.
 - `script-src` never allows `'unsafe-eval'`. Zod probes `new Function` once to decide whether to JIT its
-  parsers, and the CSP logs that probe as a violation, so Settings and the profile editor import only
-  `@conveyor/shared/profile`, which has no Zod in it.
+  parsers, and the CSP logs that probe as a violation, so Settings imports only
+  `@conveyor/shared/profile-format` and the profile editor `@conveyor/shared/profile`, neither of which has Zod in it.
 - Failed logins are limited per client (`login-limit.ts`): after 5 wrong passwords within a minute, every
   login, the right password included, answers `429` with `Retry-After` until that minute has passed. A
   successful login clears the client's count. On top of that, 100 failures within a minute from all clients
@@ -420,8 +420,9 @@ the api's log into the worker's.
   If removing the `.part` fails too, the 500 is thrown with the write's own error as its `cause`.
   A `.part` left by a crash is removed by the worker's retention reaper once it is over an hour old.
 - `uploadSettings` in `@conveyor/shared/uploads` parses `UPLOAD_DIR`, `DATA_DIR`, `MAX_UPLOAD_BYTES`,
-  `UPLOAD_IDLE_TIMEOUT_MS` and `UPLOAD_TIMEOUT_MS` for the api, the worker and passthrough. The last three
-  must be positive integers: the api and worker exit 1 at boot on anything else. `POST /jobs` reports an upload it cannot read as `upload <id> could not be read`
+  `UPLOAD_IDLE_TIMEOUT_MS`, `UPLOAD_TIMEOUT_MS` and `CONVEYOR_UPLOADS_MAX_BYTES` for the api, the worker and passthrough.
+  `MAX_UPLOAD_BYTES` and the two timeouts must be positive integers, and `CONVEYOR_UPLOADS_MAX_BYTES` a whole number of
+  bytes from 1 to 1 PiB: the api and worker exit 1 at boot on anything else. `POST /jobs` reports an upload it cannot read as `upload <id> could not be read`
   and logs the cause on the server only.
 
 ## Registry (`registry.ts`, `validate.ts`, `routes/generators.ts`)

@@ -92,10 +92,10 @@ canceled the job. A print canceled on the printer itself is still pruned.
 `JobStatusEvent` is one status update for a job. The API forwards it verbatim to the WebSocket, and the PWA is
 a pure projection of these events. How it travels depends on the queue mode ([queue-mode.ts](#queue-modets)):
 
-- **Redis** (the default): the worker's `publishStatus` writes it as the job's snapshot and publishes it on
-  the job's pub/sub channel in one Lua script ([status.ts](#statusts)).
-- **SQLite**: the worker's `writeStatus` updates the `jobs` row and appends the event to the `job_events` log
+- **SQLite** (the default): the worker's `writeStatus` updates the `jobs` row and appends the event to the `job_events` log
   in one transaction, and the API tails that log ([queue/status.ts](#queuestatusts-and-queueevent-logts)).
+- **Redis** (opt-in, `CONVEYOR_QUEUE=redis`): the worker's `publishStatus` writes it as the job's snapshot and publishes it on
+  the job's pub/sub channel in one Lua script ([status.ts](#statusts)).
 
 Both stamp `seq`, the event's position in that job's stream: a per-job counter on Redis, the `job_events` row
 id on SQLite. A WebSocket sends the snapshot, then only events with a higher `seq`, so none is missed or
@@ -142,9 +142,10 @@ profile determines the slicer and the g-code flavour. This used to be a single `
 was removed.
 
 `jobRequestSchema` is the zod schema for that shape, and `JobRequest` is inferred from it
-(`z.infer<typeof jobRequestSchema>`), so the type and the check cannot drift. It is parsed at both edges a
-request crosses: `POST /jobs` parses the HTTP body, and the worker parses the queued BullMQ payload before
-running the pipeline.
+(`z.infer<typeof jobRequestSchema>`), so the type and the check cannot drift. `POST /jobs` parses the HTTP
+body with it on both queues. On the Redis queue the worker parses the BullMQ payload with it again before running
+the pipeline; on the SQLite queue `claimJob` rebuilds the request from the `jobs` row, and a `params_json` that
+doesn't parse fails the job.
 
 `JobTarget` is a job's print target with everything resolved: the printer and profile the request named,
 plus what they imply. The API and the worker build it from the catalog and hand it to `validateJob()`.
@@ -158,7 +159,8 @@ plus what they imply. The API and the worker build it from the catalog and hand 
 | `gcodeFlavor` | the profile row: the flavour this profile emits |
 | `allowedGenerators` | the printer row: `undefined` means no restriction, `[]` permits nothing |
 
-`Job` is the durable record, persisted to SQLite on a terminal state. `timings` is captured as the worker
+`Job` is the durable record in the SQLite `jobs` table: on the SQLite queue the row exists from enqueue, on the
+Redis queue it is written when the job settles. `timings` is captured as the worker
 enters each stage. `error` is set only when a job failed. `notes` holds what went wrong around a job that did
 not fail (a work dir that could not be removed, a status stream that did not close cleanly), so a canceled
 or finished job never shows an error line.
@@ -696,10 +698,10 @@ A job's live status is its `jobs` row plus an append-only log in `job_events`. E
   does not parse as a `JobStatusEvent` throws rather than being skipped.
 - `pruneEvents` deletes the events of jobs settled more than `EVENT_RETENTION_MS` (7 days) ago, at most
   `limit` (`PRUNE_BATCH`, 5,000) of them, oldest first, in one write transaction, and returns how many it
-  deleted. The `jobs` row stays, because it is history.
+  deleted. The `jobs` row stays, because it is history. The SQLite worker loop runs it hourly (see [worker.md](worker.md#loopts)).
 - `markSubmitted` also stores the model and G-code paths and the notes it is given, so `readResumeState` can
   hand them to a resumed run. The resumed run's history puts a failure reason first, then those notes, then its
-  own, keeping one copy of a note both attempts wrote (`joinNotes`). The SQLite worker loop runs it hourly (see [worker.md](worker.md#loopts)).
+  own, keeping one copy of a note both attempts wrote (`joinNotes`).
 - Progress coalescing (at most one progress write per second per job) lives in the worker's `queueDeps`,
   which owns the flush timer.
 

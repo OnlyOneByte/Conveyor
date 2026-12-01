@@ -8,6 +8,11 @@
 - **Existing installs:** nothing changes. A database that has been opened before keeps its printers, including the two demo ones if you never removed them; delete them on Printers if you don't use them.
 - **Development:** `CONVEYOR_SEED_DEMO_PRINTERS=1` seeds the demo printers "Garage Klipper" and "Elegoo Neptune" into a new database. The tests and the visual stack set it ([docs/self-hosting.md](docs/self-hosting.md#local-development-without-docker)).
 
+### Printer address passwords are kept encrypted (#870)
+
+- **What changes:** a `user:pass@` in a printer's address is moved, on first start, into that printer's encrypted secrets. Settings and backups of `conveyor.db` show the address without it. Clearing the printer's saved secrets removes it.
+- **Rolling back:** earlier releases read the address without the `user:pass@`. After a rollback, enter it in the address again, or restore a `conveyor.db` backup taken before the upgrade.
+
 ### MOONRAKER_API_KEY is retired (#860)
 
 - **What changes:** the worker no longer sends `MOONRAKER_API_KEY` to Moonraker printers that have no key of their own, so a printer pointed at a new host can't collect it.

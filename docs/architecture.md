@@ -26,7 +26,7 @@ flowchart LR
 | `web` | `packages/web` | SvelteKit 3 + Svelte 5 PWA on `adapter-node`, in Svelte 4 (non-runes) component syntax. Client-side procedural Three.js preview ([ADR 0002](adr/0002-dual-model-preview.md)). |
 | `api` | `packages/api` | Fastify REST + WebSocket. Validates requests with zod, checks compatibility, enqueues, relays status to `/jobs/:id/ws`. Session auth (`CONVEYOR_PASSWORD`, `CONVEYOR_AUTH_SECRET`). |
 | `worker` | `packages/worker` | BullMQ `Worker` on the Redis queue, where `WORKER_CONCURRENCY` (default 2) caps all running jobs. On the SQLite queue it caps only jobs running an engine; one waiting at or on the printer doesn't count ([worker](modules/worker.md)). Runs the three stages through in-process plugin adapters ([ADR 0001](adr/0001-plugin-isolation.md)). G-code uploads stream from disk, so a transfer doesn't hold the file in memory. |
-| `redis` | `docker-compose.yml` | Queue, live `job:<id>` snapshot, `job:<id>:status` channel. |
+| `redis` | `docker-compose.yml` | Opt-in (`redis` Compose profile, `CONVEYOR_QUEUE=redis`): queue, live `job:<id>` snapshot, `job:<id>:status` channel. |
 
 ### Queue modes
 
@@ -55,6 +55,10 @@ Contracts are in [PLUGINS.md](PLUGINS.md).
 
 ## A job's trip
 
+This walks the opt-in Redis queue. In the default SQLite mode the api inserts a `queued` `jobs` row instead of
+enqueueing on BullMQ, the worker claims it with a lease, status goes to `job_events`, and the terminal write settles
+the same row ([Queue modes](#queue-modes)).
+
 1. The PWA posts `{ generator: { id, params }, printerId, profileId }` to `POST /api/jobs`.
 2. The api resolves the printer → transport and the profile → slicer, runs `validateJobRequest`, enqueues on
    BullMQ and answers `202 { jobId }`. The PWA opens `/api/jobs/:id/ws`, which Caddy hands to the api as `/jobs/:id/ws`.
@@ -69,8 +73,8 @@ Full sequence with failure paths: [SEQUENCE.md](SEQUENCE.md).
 
 | Store | Truth for |
 |---|---|
-| Redis | In-flight jobs: queue, live snapshot, status fan-out |
-| SQLite (`DB_PATH`) | Printers, profile edits, finished job history |
+| Redis (only with `CONVEYOR_QUEUE=redis`) | In-flight jobs: queue, live snapshot, status fan-out |
+| SQLite (`DB_PATH`) | Printers, profile edits, job history; in the default SQLite mode also the queue (`jobs` rows) and live status (`job_events`) |
 | `/data/<jobId>/` | `model.stl`, `model.gcode`, `engine.log` |
 | `/profiles` (read-only) | Bundled slicer profile defaults, the reset target for edits |
 
