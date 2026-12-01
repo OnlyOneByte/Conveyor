@@ -1,6 +1,6 @@
 import { checkPluginSettings } from "@conveyor/plugin-registry";
 import { queueMode, retentionDays } from "@conveyor/shared";
-import { openDb } from "@conveyor/shared/db";
+import { openDb, retireEnvMoonrakerKey } from "@conveyor/shared/db";
 import { engineTimeoutMs, settleGroupKills } from "@conveyor/shared/node";
 import { uploadSettings } from "@conveyor/shared/uploads";
 import { startHeartbeat } from "./heartbeat.js";
@@ -31,6 +31,15 @@ export async function startWorker(env: Record<string, string | undefined>): Prom
   engineTimeoutMs(env);
   checkPluginSettings(env);
   const db = openDb(env.DB_PATH);
+  const adopted = retireEnvMoonrakerKey(db, env.MOONRAKER_API_KEY || undefined);
+  if (adopted?.length)
+    logger.info(
+      `MOONRAKER_API_KEY is now saved as the API key of printer(s) ${adopted.join(", ")}; it is no longer read, so remove it from .env`,
+    );
+  else if (env.MOONRAKER_API_KEY)
+    logger.warn(
+      "MOONRAKER_API_KEY is no longer read; save the key on each Moonraker printer in Settings instead",
+    );
   const stranded = await strandedJobs(mode, db, env, (message) => logger.warn(message));
   if (stranded) {
     db.close();

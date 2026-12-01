@@ -148,8 +148,10 @@ dropped. Two guards apply to every upload:
 - Saving a printer checks only its host against the address rule, so every form that worked before still
   does: `//host/path` and `user:pass@host[/path]` included.
 - Auth: `submit()` sends `X-Api-Key` from `printer.secrets.apiKey` (or `moonrakerApiKey`). The worker passes
-  the same printer to `status()` and `cancel()`, which send that key too, or `MOONRAKER_API_KEY` from the
-  environment when the printer has none. Without a key, add the worker host to Moonraker's `trusted_clients`.
+  the same printer to `status()` and `cancel()`, which send that key too. A printer with no saved key gets
+  none: the worker's environment key is never sent, so a printer pointed at a new host can't collect it. The
+  saved key follows the printer only while its address and software stay the same (#663). Without a key, add
+  the worker host to Moonraker's `trusted_clients`.
 - Status polls `print_stats.state` every `MOONRAKER_POLL_MS` (default 2000, read when the status stream starts; it must be a whole number above 0). Klipper states are `standby`,
   `printing`, `paused`, `complete`, `cancelled` and `error`. Progress prefers `display_status.progress` and
   falls back to `virtual_sdcard.progress`. Klipper can briefly report `standby` after a print ends, so

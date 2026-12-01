@@ -104,3 +104,31 @@ export function encryptPlaintextSecrets(db: Database): void {
     sealSecret(key, KEY_CHECK_PLAINTEXT, KEY_CHECK),
   );
 }
+
+const ENV_KEY_RETIRED = "moonraker_env_key_retired";
+
+export function retireEnvMoonrakerKey(db: Database, envKey: string | undefined): string[] | null {
+  return db
+    .transaction(() => {
+      const retired = db
+        .query<{ value: string }, [string]>("SELECT value FROM meta WHERE key = ?")
+        .get(ENV_KEY_RETIRED);
+      if (retired) return null;
+      const ids = envKey
+        ? db
+            .query<{ id: string }, []>("SELECT id FROM printers WHERE transport_id = 'moonraker'")
+            .all()
+            .map((row) => row.id)
+        : [];
+      const update = db.prepare("UPDATE printers SET secrets_json = ? WHERE id = ?");
+      const adopted = ids.filter((id) => {
+        const current = dbGetPrinterSecrets(db, id);
+        if (!current.ok || current.value?.apiKey || current.value?.moonrakerApiKey) return false;
+        update.run(sealPrinterSecrets(db, id, { ...current.value, apiKey: envKey ?? "" }), id);
+        return true;
+      });
+      db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)").run(ENV_KEY_RETIRED, "1");
+      return adopted;
+    })
+    .immediate();
+}

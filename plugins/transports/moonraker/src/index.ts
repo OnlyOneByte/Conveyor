@@ -222,10 +222,7 @@ function apiKeyHeaders(target: PrinterTarget): Record<string, string> {
   return key ? { "X-Api-Key": key } : {};
 }
 function statusKeyHeaders(target?: PrinterTarget): Record<string, string> {
-  const printerKey = target ? apiKeyHeaders(target) : {};
-  if (printerKey["X-Api-Key"]) return printerKey;
-  const key = process.env.MOONRAKER_API_KEY;
-  return key ? { "X-Api-Key": key } : {};
+  return target ? apiKeyHeaders(target) : {};
 }
 
 function clamp01(n: number): number {
