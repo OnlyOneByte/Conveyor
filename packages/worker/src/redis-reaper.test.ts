@@ -10,7 +10,8 @@ import {
 } from "@conveyor/shared/db";
 import { dropsItsRedisKeys } from "../../shared/test/helpers/index.ts";
 import { reaperUrl, request, useReaperHarness } from "../test/helpers/reaper-harness.js";
-import { ORPHAN_REASON, startRedisReaper } from "./redis-reaper.js";
+import { settleHeldCancel } from "./hold-wait.js";
+import { createRedisReaper, ORPHAN_REASON, startRedisReaper } from "./redis-reaper.js";
 
 describe.skipIf(!reaperUrl)("the Redis reaper", () => {
   const harness = useReaperHarness();
@@ -31,6 +32,37 @@ describe.skipIf(!reaperUrl)("the Redis reaper", () => {
       request: { generator: { id: "unknown" }, printerId: "", profileId: "" },
     });
     expect(await t.redis.sismember(ACTIVE_JOBS_KEY, id)).toBe(0);
+  });
+
+  test("a queued cancel that lands while the reaper checks the job keeps its canceled history", async () => {
+    const t = harness();
+    const id = t.track(randomUUID());
+    await publishStatus(t.redis, { jobId: id, state: "queued", at: Date.now() });
+    const real = t.deps();
+    const cancel = settleHeldCancel(
+      () => t.db,
+      (jobId) => publishStatus(t.redis, { jobId, state: "canceled", at: Date.now() }),
+      request,
+    );
+    const reaperAnnounced: string[] = [];
+    const reaper = createRedisReaper({
+      ...real,
+      publish: async (event) => {
+        reaperAnnounced.push(event.state);
+        return real.publish(event);
+      },
+      snapshot: async (jobId) => {
+        const seen = await real.snapshot(jobId);
+        await cancel(jobId);
+        return seen;
+      },
+    });
+    await reaper.sweep();
+    expect([dbGetJob(t.db, id)?.state, (await t.snapshotOf(id))?.state, reaperAnnounced]).toEqual([
+      "canceled",
+      "canceled",
+      [],
+    ]);
   });
 
   test("a job BullMQ still has waiting is left alone", async () => {

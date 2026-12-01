@@ -163,22 +163,12 @@ test("a held job that already ended keeps its ending when a late cancel settles 
     profileId: "prof",
     state: "failed",
   });
+  const announced: string[] = [];
   await settleHeldCancel(
     () => db,
-    async () => false,
+    async (jobId) => announced.push(jobId),
     heldRequest,
   )("j-failed");
-  expect(stateOf(db, "j-failed")).toEqual({ state: "failed" });
-  db.close();
-});
-
-test("a held cancel whose announce is refused leaves no history row of its own", async () => {
-  const db = openDb(":memory:", {});
-  await settleHeldCancel(
-    () => db,
-    async () => false,
-    heldRequest,
-  )("j-lost");
-  expect(stateOf(db, "j-lost")).toBeNull();
+  expect([stateOf(db, "j-failed"), announced]).toEqual([{ state: "failed" }, []]);
   db.close();
 });

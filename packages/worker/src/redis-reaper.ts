@@ -89,17 +89,22 @@ export function createRedisReaper(deps: RedisReaperDeps): RedisReaper {
     const stage = snapshot?.stage ?? null;
     const error = { stage: stage ?? ("generator" satisfies Stage), reason: ORPHAN_REASON };
     const at = deps.now();
-    dbRecordJob(db, {
-      id: jobId,
-      generatorId: request.success ? request.data.generator.id : "unknown",
-      params: request.success ? request.data.generator.params : undefined,
-      printerId: request.success ? request.data.printerId : "",
-      profileId: request.success ? request.data.profileId : "",
-      state: "failed",
-      stage,
-      error,
-      timings: snapshot?.timings,
-    });
+    const recorded = dbRecordJob(
+      db,
+      {
+        id: jobId,
+        generatorId: request.success ? request.data.generator.id : "unknown",
+        params: request.success ? request.data.generator.params : undefined,
+        printerId: request.success ? request.data.printerId : "",
+        profileId: request.success ? request.data.profileId : "",
+        state: "failed",
+        stage,
+        error,
+        timings: snapshot?.timings,
+      },
+      true,
+    );
+    if (!recorded) return;
     await deps.publish({ jobId, state: "failed", stage, error, at });
     const original = dbRetryOf(db, jobId);
     if (original) {

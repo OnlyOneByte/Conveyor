@@ -53,10 +53,11 @@ export function queuedCancelRecord(id: string, request: JobRequest): SettledJob 
   };
 }
 
-export function dbRecordJob(db: Database, job: SettledJob, unlessSettled = false): void {
+export function dbRecordJob(db: Database, job: SettledJob, unlessSettled = false): boolean {
   const now = Date.now();
-  db.prepare(
-    `INSERT INTO jobs (id, generator_id, params_json, printer_id, profile_id, state, stage, error_json, model_path, gcode_path, timings_json, filament_json, notes, created_at, updated_at)
+  const { changes } = db
+    .prepare(
+      `INSERT INTO jobs (id, generator_id, params_json, printer_id, profile_id, state, stage, error_json, model_path, gcode_path, timings_json, filament_json, notes, created_at, updated_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(id) DO UPDATE SET
        state=excluded.state, stage=excluded.stage, error_json=excluded.error_json,
@@ -64,36 +65,35 @@ export function dbRecordJob(db: Database, job: SettledJob, unlessSettled = false
        timings_json=excluded.timings_json, filament_json=excluded.filament_json, notes=excluded.notes, updated_at=excluded.updated_at${
          unlessSettled ? " WHERE jobs.state NOT IN ('done', 'failed', 'canceled')" : ""
        }`,
-  ).run(
-    job.id,
-    job.generatorId,
-    job.params !== undefined ? JSON.stringify(job.params) : null,
-    job.printerId,
-    job.profileId,
-    job.state,
-    job.stage ?? null,
-    job.error ? JSON.stringify(job.error) : null,
-    job.modelPath ?? null,
-    job.gcodePath ?? null,
-    job.timings?.length ? JSON.stringify(job.timings) : null,
-    job.filament ? JSON.stringify(job.filament) : null,
-    job.notes ?? null,
-    now,
-    now,
-  );
+    )
+    .run(
+      job.id,
+      job.generatorId,
+      job.params !== undefined ? JSON.stringify(job.params) : null,
+      job.printerId,
+      job.profileId,
+      job.state,
+      job.stage ?? null,
+      job.error ? JSON.stringify(job.error) : null,
+      job.modelPath ?? null,
+      job.gcodePath ?? null,
+      job.timings?.length ? JSON.stringify(job.timings) : null,
+      job.filament ? JSON.stringify(job.filament) : null,
+      job.notes ?? null,
+      now,
+      now,
+    );
+  return changes > 0;
 }
 
-export async function settleQueuedCancel<T>(
+export async function settleQueuedCancel(
   db: Database,
   id: string,
   request: JobRequest,
-  announce: () => Promise<T>,
-): Promise<T> {
-  const fresh = db.query("SELECT 1 FROM jobs WHERE id = ?").get(id) === null;
-  dbRecordJob(db, queuedCancelRecord(id, request), true);
-  const announced = await announce();
-  if (!announced && fresh) db.query("DELETE FROM jobs WHERE id = ? AND state = 'canceled'").run(id);
-  return announced;
+  announce: () => Promise<unknown>,
+): Promise<boolean> {
+  if (!dbRecordJob(db, queuedCancelRecord(id, request), true)) return false;
+  return Boolean(await announce());
 }
 
 export const HISTORY_STATES = ["done", "failed", "canceled"] as const;

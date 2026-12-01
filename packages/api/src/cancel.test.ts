@@ -138,13 +138,13 @@ describe("settling a queued job canceled on the Redis queue", () => {
     db.close();
   });
 
-  test("a second cancel whose announce is refused keeps the first cancel's row", async () => {
+  test("a second cancel of the same job announces nothing and keeps the first one's row", async () => {
     const db = openDb(":memory:", {});
     await settleQueuedCancelOn({ eval: async () => 1 }, () => db)("j-twice", data);
-    expect(await settleQueuedCancelOn({ eval: async () => 0 }, () => db)("j-twice", data)).toBe(
-      false,
-    );
-    expect(stateOf(db, "j-twice")).toEqual({ state: "canceled" });
+    let evals = 0;
+    const again = { eval: async () => ++evals };
+    expect(await settleQueuedCancelOn(again, () => db)("j-twice", data)).toBe(false);
+    expect([stateOf(db, "j-twice"), evals]).toEqual([{ state: "canceled" }, 0]);
     db.close();
   });
 
@@ -157,9 +157,10 @@ describe("settling a queued job canceled on the Redis queue", () => {
       profileId: "prof",
       state: "done",
     });
-    const commands = { eval: async () => 0 };
+    let evals = 0;
+    const commands = { eval: async () => ++evals };
     expect(await settleQueuedCancelOn(commands, () => db)("j-done", data)).toBe(false);
-    expect(stateOf(db, "j-done")).toEqual({ state: "done" });
+    expect([stateOf(db, "j-done"), evals]).toEqual([{ state: "done" }, 0]);
     db.close();
   });
 });

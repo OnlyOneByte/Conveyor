@@ -405,11 +405,15 @@ instead of enqueueing a job that cannot run.
 
 ### Jobs
 
-`dbRecordJob` writes the settled record of a finished run, typed as `SettledJob`. A job migrated from a station that had already
+`dbRecordJob` writes the settled record of a finished run, typed as `SettledJob`, and returns whether the write took effect. With `unlessSettled` it writes only when the job has no `done`, `failed` or `canceled` row yet, in one `INSERT … ON CONFLICT … DO UPDATE … WHERE` statement, so two writers racing for a job's final row can't both win. A job migrated from a station that had already
 been deleted has a null printer and profile; `rowToJob` surfaces them as empty strings rather than invent
 values.
 
-`settleQueuedCancel` settles a queued job canceled on the Redis queue. It writes the `canceled` record first, through `dbRecordJob` with `unlessSettled`, which leaves a row that already holds `done`, `failed` or `canceled` as it is. Only then does it call the announce it is given, so a reader never sees the canceled status before its history row. If the announce is refused because the job already ended another way, it deletes the row it just inserted, if it is still `canceled`, so a lost race records nothing. A row that was already there is never touched. The api's cancel (`settleQueuedCancelOn`) and the worker's hold wait (`settleHeldCancel`) both use it.
+On the Redis queue the history row is the arbiter of how a job ended, for the two writers that settle a job the worker isn't running:
+- **`settleQueuedCancel`:** settles a queued job canceled by the api (`settleQueuedCancelOn`) or during the worker's hold wait (`settleHeldCancel`).
+- **The reaper:** records an orphan as `failed`.
+
+Each writes its final row with `unlessSettled` and announces its status only if its own write took effect. So a reader never sees a terminal status before its history row, and a reaper racing a cancel can't overwrite `canceled` with `failed`.
 
 `rowToJob` parses `params_json`, `error_json` and `timings_json` one at a time, each checked with a zod schema:
 params an object, error `{ stage, reason }`, timings an array of `{ stage, enteredAt, durationMs? }`. A column
