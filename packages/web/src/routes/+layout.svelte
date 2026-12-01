@@ -120,6 +120,7 @@
       <Login on:authed={() => invalidateAll()} />
     {/if}
   </main>
+  {#if showApp}<NavTabs bottom />{/if}
   <div class="sr" aria-live="polite">{$polite}</div>
   <div class="sr" aria-live="assertive">{$assertive}</div>
   <Toasts />
