@@ -181,6 +181,21 @@ export const PASSED: Record<Service, Set<string>> = {
   worker: passedTo("worker"),
 };
 
+export const DEV_ONLY: Record<string, string> = {
+  CONVEYOR_ENGINE_STUB: "replaces the engines with stubs that print nothing",
+  CONVEYOR_SEED_DEMO_PRINTERS: "seeds placeholder printers into a new database",
+};
+
+export const SHIPPED = [
+  "docker-compose.yml",
+  ...[...new Bun.Glob("packages/*/Dockerfile").scanSync({ cwd: ROOT })].sort(),
+];
+
+export const devOnlyIn = (path: string, text = read(path)) =>
+  Object.keys(DEV_ONLY)
+    .filter((name) => new RegExp(`\\b${name}\\b`).test(text))
+    .map((name) => `${path}: ${name}`);
+
 export const settings = [...code].filter((n) => !(n in INTERNAL)).sort();
 export const missing = (names: string[], from: Set<string>) => names.filter((n) => !from.has(n));
 

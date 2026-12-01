@@ -489,7 +489,9 @@ jobs:
           api() { curl -sk --resolve localhost:443:127.0.0.1 -b cookies.txt -c cookies.txt "$@"; }
           body=$(jq -nc --arg password "$CONVEYOR_PASSWORD" '{password: $password}')
           test "$(api -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "$body" https://localhost/api/auth/login)" = 200
-          job='{"generator":{"id":"gridfinity","params":{}},"printerId":"klipper-garage","profileId":"orca/klipper-pla-0.2"}'
+          printer='{"id":"ci-klipper","name":"CI Klipper","transportId":"moonraker","address":"127.0.0.1:7125"}'
+          test "$(api -o /dev/null -w '%{http_code}' -X PUT -H 'content-type: application/json' -d "$printer" https://localhost/api/catalog/printers)" = 200
+          job='{"generator":{"id":"gridfinity","params":{}},"printerId":"ci-klipper","profileId":"orca/klipper-pla-0.2"}'
           id=$(api -H 'content-type: application/json' -d "$job" https://localhost/api/jobs | jq -er .jobId)
           echo "job: $id"
           for _ in $(seq 60); do
@@ -681,7 +683,9 @@ jobs:
           done
           body=$(jq -nc --arg password "$CONVEYOR_PASSWORD" '{password: $password}')
           test "$(api -o /dev/null -w '%{http_code}' -H 'content-type: application/json' -d "$body" https://localhost/api/auth/login)" = 200
-          job='{"generator":{"id":"gridfinity","params":{}},"printerId":"klipper-garage","profileId":"orca/klipper-pla-0.2"}'
+          printer='{"id":"ci-klipper","name":"CI Klipper","transportId":"moonraker","address":"127.0.0.1:7125"}'
+          test "$(api -o /dev/null -w '%{http_code}' -X PUT -H 'content-type: application/json' -d "$printer" https://localhost/api/catalog/printers)" = 200
+          job='{"generator":{"id":"gridfinity","params":{}},"printerId":"ci-klipper","profileId":"orca/klipper-pla-0.2"}'
           id=$(api -H 'content-type: application/json' -d "$job" https://localhost/api/jobs | jq -er .jobId)
           echo "job: $id"
           state=
