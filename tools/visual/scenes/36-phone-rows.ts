@@ -40,6 +40,7 @@ export const scenes: Scene[] = [
       { lines: `${ADDED} .facts`, max: 1 },
       { above: `${ADDED} .t b`, of: `${ADDED} .tag` },
       { above: `${ADDED} .facts`, of: `${ADDED} .big.danger` },
+      { inside: `${ADDED} .big.danger`, of: ADDED },
     ],
   ),
   profileRows("settings-rows-wide", [1440], [{ sameLine: [`${ADDED} .t b`, `${ADDED} .tag`] }]),

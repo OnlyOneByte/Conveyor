@@ -1,5 +1,5 @@
 import type { Scene } from "../scene.ts";
-import { fleetPage } from "./13-printers.ts";
+import { dialog, fleetPage } from "./13-printers.ts";
 
 const GARAGE = ".card:has(#printer-klipper-garage) .how";
 const V6 = ".card:has(#printer-v6) .how";
@@ -71,4 +71,21 @@ export const scenes: Scene[] = [
   health("printers-health-phone", [390]),
   longAddress("printers-long-address-wide", [1440]),
   longAddress("printers-long-address-phone", [390]),
+  {
+    name: "printers-software-error",
+    route: "/settings",
+    ready: "h1",
+    widths: [1440, 390],
+    fullPage: false,
+    steps: [
+      { fulfill: "**/api/catalog/transports", method: "GET", status: 200, json: [] },
+      { follow: "/printers" },
+      { click: "button:has-text('Add printer')" },
+      { waitFor: `${dialog} >> text=Printer software` },
+      { click: `${dialog} button[type=submit]` },
+      { waitFor: `${dialog} select.bad + .error >> text=Choose the printer's software.` },
+      { waitFor: `${dialog} select.bad + .error + .hint` },
+      { wait: 400 },
+    ],
+  },
 ];

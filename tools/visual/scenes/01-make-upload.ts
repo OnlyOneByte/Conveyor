@@ -1,4 +1,5 @@
 import type { Scene, Step } from "../scene.ts";
+import { STL } from "./01-make.ts";
 
 const refused = (
   name: string,
@@ -53,6 +54,41 @@ export const scenes: Scene[] = [
       { above: ".up details", of: ".up .drop" },
       { above: ".up details", of: ".dock" },
       { wait: 500 },
+    ],
+  },
+  {
+    name: "make-upload-retry",
+    route: "/",
+    ready: "text=How big?",
+    widths: [1440, 390],
+    fullPage: false,
+    record: true,
+    steps: [
+      { ...fault, times: 1 },
+      { click: "role=tab[name='Upload STL']" },
+      { upload: "input[type=file]", name: "bin.stl", text: STL },
+      { waitFor: "[role=alert] >> text=Couldn't upload bin.stl. Try again." },
+      { scroll: ".up .notice" },
+      { wait: 600 },
+      { click: ".up .notice button >> text=Try again" },
+      { waitFor: ".up .drop.ready >> text=ready to print" },
+      { absent: ".up .notice" },
+      { waitFor: ".up .drop input:focus", timeout: 3000 },
+      { wait: 900 },
+    ],
+  },
+  {
+    name: "make-upload-no-retry",
+    route: "/",
+    ready: "text=How big?",
+    widths: [1440],
+    fullPage: false,
+    steps: [
+      { click: "role=tab[name='Upload STL']" },
+      { upload: "input[type=file]", name: "notes.stl", text: "not a model" },
+      { waitFor: ".up [role=alert] >> text=the file isn't an STL model." },
+      { absent: ".up .notice button" },
+      { absent: ".up .notice .act" },
     ],
   },
 ];

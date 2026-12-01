@@ -129,6 +129,7 @@ test("one page's change captures only the scenes that reach it", () => {
     "printers-health-phone",
     "printers-long-address-wide",
     "printers-long-address-phone",
+    "printers-software-error",
   ]);
   const receipt = named("packages/web/src/lib/components/JobReceipt.svelte");
   expect(receipt).toContain("receipt-printed");
@@ -137,12 +138,27 @@ test("one page's change captures only the scenes that reach it", () => {
   expect(receipt).toContain("job-detail");
   expect(receipt).toContain("job-detail-failed");
   const drop = named("packages/web/src/lib/components/UploadDrop.svelte");
-  for (const scene of ["make-drop-stl-wide", "make-drop-stl-phone", "make-drop-wrong"])
+  for (const scene of [
+    "make-drop-stl-wide",
+    "make-drop-stl-phone",
+    "make-drop-wrong",
+    "make-upload-retry",
+    "make-upload-no-retry",
+  ])
     expect(drop).toContain(scene);
+  expect(named("packages/web/src/lib/components/PrintDock.svelte")).toContain(
+    "make-dock-change-phone",
+  );
+  expect(receipt).toContain("job-page-units");
+  expect(named("packages/web/src/lib/ui/Select.svelte")).toContain("printers-software-error");
   const row = named("packages/web/src/lib/components/JobRow.svelte");
   for (const scene of [
     "jobs-row-lands-wide",
     "jobs-row-lands-reduced",
+    "jobs-failed-retry-wide",
+    "jobs-failed-retry-phone",
+    "jobs-retry-own-row",
+    "jobs-retry-keys",
     "jobs-row-revisit",
     "jobs-row-filter",
   ])

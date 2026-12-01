@@ -138,11 +138,10 @@
     .row { gap: var(--s2); padding-block: var(--s2); min-height: var(--tap); }
     .go { min-width: 0; width: 20px; padding: 0; border-color: transparent; }
     .go .word { display: none; }
-    li { flex-wrap: wrap; }
-    .row { flex-basis: 100%; }
     .t { flex-direction: column; align-items: flex-start; gap: var(--s1); }
-    .big.danger { margin-bottom: var(--s2); }
     .tag { min-height: 20px; padding: 0 var(--s2); }
-    .big.danger { padding: 0 var(--s3); }
+    .big.danger { padding: 0 var(--s3); margin-bottom: var(--s2-5); }
+    li:has(.danger) { flex-wrap: wrap; row-gap: 0; }
+    li:has(.danger) .row { flex-basis: 100%; padding-bottom: var(--s1-5); }
   }
 </style>
