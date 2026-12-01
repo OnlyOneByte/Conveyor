@@ -12,25 +12,19 @@ import {
   parseStatusEvent,
   StageError,
 } from "@conveyor/shared";
-import {
-  dbRecordJob,
-  dbResolveJobTarget,
-  openDb,
-  queuedCancelRecord,
-  type SettledJob,
-} from "@conveyor/shared/db";
+import { dbRecordJob, dbResolveJobTarget, openDb, type SettledJob } from "@conveyor/shared/db";
 import { readFilamentUse } from "@conveyor/shared/node";
 import { holdPrinter, printerHoldReason } from "@conveyor/shared/queue";
 import { DelayedError, type Job, Queue, Worker } from "bullmq";
 import { Redis, type RedisOptions } from "ioredis";
 import { z } from "zod";
-import { type HoldWaitDeps, waitOutHold } from "./hold-wait.js";
+import { type HoldWaitDeps, settleHeldCancel, waitOutHold } from "./hold-wait.js";
 import { readJobPayload } from "./job-payload.js";
 import { jobLog, logger } from "./logger.js";
 import { workerConcurrency } from "./mode.js";
 import { runJob, type TerminalRecord } from "./pipeline.js";
 import { filesToKeep, printerKeepFiles } from "./printer-files.js";
-import { printerLock, redisLockStore } from "./printer-lock.js";
+import { printerBusy, printerLock, redisLockStore } from "./printer-lock.js";
 import { markPrinterSeen, resolvePrinterTarget } from "./printer-target.js";
 import { resolveProfileForSlice } from "./profile.js";
 import { redisReaperDeps, startRedisReaper, WORKER_OPTIONS } from "./redis-reaper.js";
@@ -152,10 +146,9 @@ export function startRedisWorker(
 
   const holdWait = (req: JobRequest): HoldWaitDeps => ({
     held: (printerId) => printerHoldReason(db(), printerId),
+    busy: printerBusy(commands),
     canceled: async (jobId) => (await commands.exists(jobCancelKey(jobId))) === 1,
-    settleCanceled: async (jobId) => {
-      if (await publish(jobId, "canceled")) dbRecordJob(db(), queuedCancelRecord(jobId, req));
-    },
+    settleCanceled: settleHeldCancel(db, publish, req),
     shownAs: async (jobId) => parseStatusEvent(await commands.get(jobSnapshotKey(jobId))),
     showQueued: async (jobId, message) => {
       await publish(jobId, "queued", { message });

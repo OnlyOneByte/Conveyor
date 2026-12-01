@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { dbRecordJob, openDb } from "@conveyor/shared/db";
 import { DelayedError } from "bullmq";
-import { type HeldJob, type HoldWaitDeps, waitOutHold } from "./hold-wait";
+import { type HeldJob, type HoldWaitDeps, settleHeldCancel, waitOutHold } from "./hold-wait";
 
 function fakeJob(
   id: string,
@@ -27,6 +28,7 @@ function fakeJob(
 function deps(delayed: HeldJob[], over: Partial<HoldWaitDeps> = {}): HoldWaitDeps {
   return {
     held: () => null,
+    busy: async () => false,
     canceled: async () => false,
     settleCanceled: async () => {},
     shownAs: async () => undefined,
@@ -92,6 +94,48 @@ test("a canceled job settles instead of waiting again", async () => {
   expect(log).toEqual([]);
 });
 
+test("a job for a busy printer waits in the queue, shown queued, and settles if canceled", async () => {
+  const log: string[] = [];
+  const shown: string[] = [];
+  const settled: string[] = [];
+  const claimed = fakeJob("a", 100, "p1", log);
+  let canceled = false;
+  const busy = deps([], {
+    busy: async (printerId) => printerId === "p1",
+    showQueued: async (_id, message) => {
+      shown.push(message);
+    },
+    canceled: async () => canceled,
+    settleCanceled: async (id) => {
+      settled.push(id);
+    },
+  });
+  await expect(waitOutHold(claimed, "lock-1", "p1", busy)).rejects.toBeInstanceOf(DelayedError);
+  canceled = true;
+  expect(await waitOutHold(claimed, "lock-2", "p1", busy)).toBe("canceled");
+  expect([shown, log, settled]).toEqual([
+    ["waiting: the printer is busy with another job"],
+    ["delay a later with lock-1"],
+    ["a"],
+  ]);
+});
+
+test("a job runs once its printer is free, and a hold's message wins over busy", async () => {
+  const log: string[] = [];
+  const shown: string[] = [];
+  const claimed = fakeJob("a", 100, "p1", log);
+  expect(await waitOutHold(claimed, "t", "p1", deps([], { busy: async () => false }))).toBe("run");
+  const both = deps([], {
+    held: () => "may have started",
+    busy: async () => true,
+    showQueued: async (_id, message) => {
+      shown.push(message);
+    },
+  });
+  await expect(waitOutHold(claimed, "t", "p1", both)).rejects.toBeInstanceOf(DelayedError);
+  expect(shown).toEqual(["waiting: the printer is on hold (may have started)"]);
+});
+
 const lost = (id: string) => new Error(`Job ${id} is not in the delayed state. promote`);
 
 test("an older job another worker already promoted is left alone, and the rest still go first", async () => {
@@ -135,4 +179,39 @@ test("a hold set again with a new reason refreshes the waiting message once", as
     "waiting: the printer is on hold (may have started)",
     "waiting: the printer is on hold (the stop wasn't confirmed)",
   ]);
+});
+
+const heldRequest = { generator: { id: "gen" }, printerId: "p1", profileId: "prof" };
+const stateOf = (db: ReturnType<typeof openDb>, id: string) =>
+  db.query("SELECT state FROM jobs WHERE id = ?").get(id);
+
+test("a held job canceled while it waits is written to history before canceled is announced", async () => {
+  const db = openDb(":memory:", {});
+  const announced: unknown[] = [];
+  const publish = async (jobId: string) => {
+    announced.push(stateOf(db, jobId));
+    return true;
+  };
+  await settleHeldCancel(() => db, publish, heldRequest)("j-held");
+  expect(announced).toEqual([{ state: "canceled" }]);
+  db.close();
+});
+
+test("a held job that already ended keeps its ending when a late cancel settles it", async () => {
+  const db = openDb(":memory:", {});
+  dbRecordJob(db, {
+    id: "j-failed",
+    generatorId: "gen",
+    printerId: "p1",
+    profileId: "prof",
+    state: "failed",
+  });
+  const announced: string[] = [];
+  await settleHeldCancel(
+    () => db,
+    async (jobId) => announced.push(jobId),
+    heldRequest,
+  )("j-failed");
+  expect([stateOf(db, "j-failed"), announced]).toEqual([{ state: "failed" }, []]);
+  db.close();
 });

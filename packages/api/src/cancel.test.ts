@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { JobRequest, JobState, JobStatusEvent } from "@conveyor/shared";
-import { type CancelableJob, type CancelDeps, cancelJob } from "./cancel";
+import { dbRecordJob, openDb } from "@conveyor/shared/db";
+import { type CancelableJob, type CancelDeps, cancelJob, settleQueuedCancelOn } from "./cancel";
 
 const data: JobRequest = { generator: { id: "gen" }, printerId: "p1", profileId: "prof" };
 
@@ -116,5 +117,50 @@ describe("cancelJob", () => {
     const res = await cancelJob("nope", deps);
     expect(res.code).toBe(404);
     expect(calls.requested).toBe(0);
+  });
+});
+
+describe("settling a queued job canceled on the Redis queue", () => {
+  const stateOf = (db: ReturnType<typeof openDb>, id: string) =>
+    db.query("SELECT state FROM jobs WHERE id = ?").get(id);
+
+  test("writes history as canceled before it announces the canceled status", async () => {
+    const db = openDb(":memory:", {});
+    let atAnnounce: unknown = "never announced";
+    const commands = {
+      eval: async () => {
+        atAnnounce = stateOf(db, "j-queued");
+        return 1;
+      },
+    };
+    expect(await settleQueuedCancelOn(commands, () => db)("j-queued", data)).toBe(true);
+    expect(atAnnounce).toEqual({ state: "canceled" });
+    db.close();
+  });
+
+  test("a second cancel of the same job announces nothing and keeps the first one's row", async () => {
+    const db = openDb(":memory:", {});
+    await settleQueuedCancelOn({ eval: async () => 1 }, () => db)("j-twice", data);
+    let evals = 0;
+    const again = { eval: async () => ++evals };
+    expect(await settleQueuedCancelOn(again, () => db)("j-twice", data)).toBe(false);
+    expect([stateOf(db, "j-twice"), evals]).toEqual([{ state: "canceled" }, 0]);
+    db.close();
+  });
+
+  test("leaves a job that already ended as it ended", async () => {
+    const db = openDb(":memory:", {});
+    dbRecordJob(db, {
+      id: "j-done",
+      generatorId: "gen",
+      printerId: "p1",
+      profileId: "prof",
+      state: "done",
+    });
+    let evals = 0;
+    const commands = { eval: async () => ++evals };
+    expect(await settleQueuedCancelOn(commands, () => db)("j-done", data)).toBe(false);
+    expect([stateOf(db, "j-done"), evals]).toEqual([{ state: "done" }, 0]);
+    db.close();
   });
 });

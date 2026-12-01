@@ -11,14 +11,13 @@ import {
   jobSnapshotKey,
   jobView,
   parseStatusEvent,
-  publishStatus,
 } from "@conveyor/shared";
-import { dbRecordJob, dbTypicalStageMs, openDb, queuedCancelRecord } from "@conveyor/shared/db";
+import { dbTypicalStageMs, openDb } from "@conveyor/shared/db";
 import { heldPrinterIds } from "@conveyor/shared/queue";
 import type { Queue } from "bullmq";
 import type { FastifyInstance } from "fastify";
 import type { Redis } from "ioredis";
-import { cancelJob } from "../cancel.js";
+import { cancelJob, settleQueuedCancelOn } from "../cancel.js";
 import { type ActiveJob, withEstimates } from "../estimates.js";
 import type { LiveJobCounter } from "../live-jobs.js";
 import { connection, createSubscriber, jobQueue, QUEUE_DEADLINE_MS, redis } from "../queue.js";
@@ -183,17 +182,7 @@ export async function registerJobRoutes(
           .publish(jobControlChannel(id), "cancel")
           .exec();
       },
-      settleCanceled: async (id, request) => {
-        const written = await publishStatus(commands, {
-          jobId: id,
-          state: "canceled",
-          at: Date.now(),
-        });
-        if (written) {
-          dbRecordJob(openDb(), queuedCancelRecord(id, request));
-        }
-        return written;
-      },
+      settleCanceled: settleQueuedCancelOn(commands, openDb),
     });
     const result = await reach(canceling);
     logCancel(req.log, jobId, result.code);

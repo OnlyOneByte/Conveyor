@@ -1,9 +1,13 @@
-import type { JobState } from "@conveyor/shared";
+import type { Database } from "bun:sqlite";
+import type { JobRequest, JobState } from "@conveyor/shared";
+import { settleQueuedCancel } from "@conveyor/shared/db";
 import { DelayedError, type Job } from "bullmq";
 
 export const HOLD_RECHECK_MS = 5_000;
 
 export const holdWaitMessage = (hold: string) => `waiting: the printer is on hold (${hold})`;
+
+export const BUSY_WAIT_MESSAGE = "waiting: the printer is busy with another job";
 
 export type HeldJob = Pick<
   Job<unknown>,
@@ -12,6 +16,7 @@ export type HeldJob = Pick<
 
 export interface HoldWaitDeps {
   held(printerId: string): string | null;
+  busy(printerId: string): Promise<boolean>;
   canceled(jobId: string): Promise<boolean>;
   settleCanceled(jobId: string): Promise<void>;
   shownAs(jobId: string): Promise<{ state: JobState; message?: string } | undefined>;
@@ -19,6 +24,16 @@ export interface HoldWaitDeps {
   delayed(): Promise<HeldJob[]>;
   printerOf(job: HeldJob): string;
 }
+
+export const settleHeldCancel =
+  (
+    db: () => Database,
+    publish: (jobId: string, state: "canceled") => Promise<unknown>,
+    req: JobRequest,
+  ) =>
+  async (jobId: string): Promise<void> => {
+    await settleQueuedCancel(db(), jobId, req, () => publish(jobId, "canceled"));
+  };
 
 async function promote(job: HeldJob): Promise<void> {
   try {
@@ -45,7 +60,9 @@ export async function waitOutHold(
 ): Promise<"run" | "canceled"> {
   const jobId = job.id ?? "";
   const hold = deps.held(printerId);
-  if (hold === null) {
+  const waitingFor =
+    hold !== null ? holdWaitMessage(hold) : (await deps.busy(printerId)) ? BUSY_WAIT_MESSAGE : null;
+  if (waitingFor === null) {
     if (!(await promoteOlder(job, printerId, deps))) return "run";
     await job.moveToDelayed(Date.now(), token);
     throw new DelayedError();
@@ -54,9 +71,9 @@ export async function waitOutHold(
     await deps.settleCanceled(jobId);
     return "canceled";
   }
-  const message = holdWaitMessage(hold);
   const shown = await deps.shownAs(jobId);
-  if (shown?.state !== "queued" || shown.message !== message) await deps.showQueued(jobId, message);
+  if (shown?.state !== "queued" || shown.message !== waitingFor)
+    await deps.showQueued(jobId, waitingFor);
   await job.moveToDelayed(Date.now() + HOLD_RECHECK_MS, token);
   throw new DelayedError();
 }

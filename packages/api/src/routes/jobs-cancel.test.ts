@@ -11,7 +11,7 @@ import {
   jobSnapshotKey,
   parseStatusEvent,
 } from "@conveyor/shared";
-import { closeDb, dbGetJob, openDb } from "@conveyor/shared/db";
+import { closeDb, dbGetJob, dbRecordJob, openDb } from "@conveyor/shared/db";
 import { Job, type JobState as QueueState } from "bullmq";
 import Fastify from "fastify";
 import { afterClosing } from "../../test/helpers/close-app.ts";
@@ -149,14 +149,20 @@ describe("POST /jobs/:id/cancel", () => {
     expect(fakes.getJob).not.toHaveBeenCalled();
   });
 
-  test("a lost settle race records nothing in the history", async () => {
+  test("a cancel that finds the job already recorded announces nothing and keeps its record", async () => {
     fakes.getJob.mockResolvedValue(queuedJob("waiting"));
-    fakes.evalScript.mockResolvedValueOnce(0);
+    dbRecordJob(openDb(), {
+      id: RACE,
+      generatorId: request.generator.id,
+      printerId: request.printerId,
+      profileId: request.profileId,
+      state: "failed",
+    });
     const { multi } = stubPipeline();
     const res = await cancel(RACE);
     expect(res.status).toBe(200);
-    expect(fakes.evalScript).toHaveBeenCalledTimes(1);
-    expect(dbGetJob(openDb(), RACE)).toBeNull();
+    expect(fakes.evalScript).not.toHaveBeenCalled();
+    expect(dbGetJob(openDb(), RACE)?.state).toBe("failed");
     multi.mockRestore();
   });
 });

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type PrinterTarget, PrintNotStartedError, type StageCtx } from "@conveyor/shared";
 import { elegoo } from "./index";
-import { uploadGcode, uploadRefusal } from "./upload";
+import { afterMs, type ReplyBound, uploadGcode, uploadRefusal } from "./upload";
 
 const REFUSED = {
   code: "111111",
@@ -113,10 +113,17 @@ test("success decides when present; the code is read only when success is missin
 });
 
 test("a 2xx reply whose body stalls is given up on after the reply bound, not the upload timeout", async () => {
+  let stalledSent = () => {};
+  const sent = new Promise<void>((resolve) => {
+    stalledSent = resolve;
+  });
   const stalled = () =>
     new Response(
       new ReadableStream({
-        start: (body) => body.enqueue(new TextEncoder().encode('{"success":')),
+        start: (body) => {
+          body.enqueue(new TextEncoder().encode('{"success":'));
+          stalledSent();
+        },
       }),
     );
   const { address } = printer(stalled);
@@ -130,17 +137,29 @@ test("a 2xx reply whose body stalls is given up on after the reply bound, not th
     report: () => {},
     log: () => {},
   };
-  let bound: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<string>((resolve) => {
-    bound = setTimeout(() => resolve("still waiting on the reply after 2000 ms"), 2_000);
+  let giveUp = () => {};
+  let boundArmed = () => {};
+  const armed = new Promise<void>((resolve) => {
+    boundArmed = resolve;
   });
-  const outcome = await Promise.race([
-    uploadGcode(address, path, "a.gcode", ctx, 100).then(
-      () => "accepted",
-      (e: unknown) => `threw: ${e instanceof Error ? e.message : String(e)}`,
-    ),
-    late,
-  ]);
-  clearTimeout(bound);
-  expect(outcome).toBe("accepted");
+  const bound: ReplyBound = (run) => {
+    giveUp = run;
+    boundArmed();
+    return () => {};
+  };
+  const outcome = uploadGcode(address, path, "a.gcode", ctx, bound).then(
+    () => "accepted",
+    (e: unknown) => `threw: ${e instanceof Error ? e.message : String(e)}`,
+  );
+  await Promise.all([sent, armed]);
+  giveUp();
+  expect(await outcome).toBe("accepted");
+});
+
+test("the default reply bound gives up after its time and can be called off", async () => {
+  let gaveUp = 0;
+  afterMs(0)(() => gaveUp++);
+  afterMs(0)(() => gaveUp++)();
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  expect(gaveUp).toBe(1);
 });
