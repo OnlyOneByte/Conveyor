@@ -70,6 +70,12 @@ describe("printers", () => {
     expect(await res.json()).toMatchObject({ field: "secrets" });
   });
 
+  test("refuses an address holding a lone surrogate", async () => {
+    const res = await put("/catalog/printers", printer({ address: "x\ud800:p@127.0.0.1:7125" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ field: "address" });
+  });
+
   test("a printer with an empty secrets object reports no secrets", async () => {
     await put("/catalog/printers", printer({ id: "no-secrets", secrets: {} }));
     const listed = await (await get("/catalog/printers")).json();

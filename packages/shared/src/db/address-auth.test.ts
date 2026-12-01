@@ -119,3 +119,13 @@ test("a row whose secrets can't be read is skipped, and the rows after it still 
   const read = dbGetPrinterSecrets(db, "b-fine");
   expect(read.ok ? read.value : "unreadable").toEqual({ addressAuth: "u:q" });
 });
+
+test.each(["admin:pa#ss@10.0.0.7", "u:p?w@10.0.0.7:7125"])(
+  "keeps a password holding # or ? out of the stored address too (%p)",
+  (address) => {
+    db = openDb(":memory:", {});
+    dbUpsertPrinter(db, printer(address));
+    expect(dbGetPrinter(db, "p1")?.address).not.toContain("@");
+    expect(JSON.stringify(dbListPrinters(db))).not.toMatch(/pa#ss|p\?w/);
+  },
+);

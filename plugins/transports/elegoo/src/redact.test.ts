@@ -37,6 +37,35 @@ test("a status error names the printer without the password in its address", asy
   expect(outcome).not.toContain("S3cret");
 });
 
+class GarbageSocket extends SilentSocket {
+  constructor(url: string) {
+    super(url);
+    for (let i = 0; i < 3; i++)
+      queueMicrotask(() => this.onmessage?.({ data: "<html>busy</html>" }));
+  }
+}
+
+test("an unreadable-frames error names the printer without the password", async () => {
+  Reflect.set(globalThis, "WebSocket", GarbageSocket);
+  const stream = streamStatus({
+    address: "admin:S3cret@10.0.0.8",
+    mainboardId: "mb",
+    idleTimeoutMs: 60_000,
+    filename: "a.gcode",
+  });
+  const outcome = await (async () => {
+    try {
+      for await (const _ of stream) return "a status";
+      return "ended";
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+  })();
+  expect(outcome).toContain("unreadable frames");
+  expect(outcome).toContain("***@10.0.0.8");
+  expect(outcome).not.toContain("S3cret");
+});
+
 test("an idle-check error names the printer without the password in its address", async () => {
   const outcome = await elegooStatusOnce("u:S3cretPw@127.0.0.1:1", "mb", 500).then(
     () => "answered",

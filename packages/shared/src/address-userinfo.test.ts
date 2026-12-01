@@ -24,6 +24,21 @@ test("drops an empty userinfo", () => {
   expect(splitUserinfo("@host")).toEqual({ address: "host" });
 });
 
+test.each([
+  ["admin:pa#ss@10.0.0.7", "10.0.0.7", "admin:pa#ss", "admin:pa%23ss@10.0.0.7"],
+  ["u:p?w@10.0.0.7:7125", "10.0.0.7:7125", "u:p?w", "u:p%3Fw@10.0.0.7:7125"],
+])(
+  "splits %p at the last @ before the first /, as the address check does",
+  (full, address, userinfo, joined) => {
+    expect(splitUserinfo(full)).toEqual({ address, userinfo });
+    expect(withUserinfo(address, userinfo)).toBe(joined);
+  },
+);
+
+test("joins a password holding a lone surrogate without throwing", () => {
+  expect(withUserinfo("10.0.0.7", "x\ud800:p")).toBe("x%EF%BF%BD:p@10.0.0.7");
+});
+
 test("splits a password holding @ at the last @ of the authority", () => {
   expect(splitUserinfo("admin:p@ss@host")).toEqual({ address: "host", userinfo: "admin:p@ss" });
 });

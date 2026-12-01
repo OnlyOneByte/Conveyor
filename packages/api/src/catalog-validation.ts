@@ -42,7 +42,11 @@ const printerSchema = z.object({
     .min(1)
     .refine((id) => apiRegistry.transports.has(id), "unknown transport"),
   name: z.string().min(1).max(200),
-  address: z.string().min(1).max(255),
+  address: z
+    .string()
+    .min(1)
+    .max(255)
+    .refine((address) => address.isWellFormed(), "the address holds a broken character"),
   secrets: secretsSchema.nullable().optional(),
   allowedGenerators: z
     .array(z.string().refine((id) => apiRegistry.generators.has(id), "unknown generator"))

@@ -16,8 +16,18 @@ const WITH_AUTH = "http://admin:S3cret@10.0.0.9:7125";
 
 type Status = (handle: PrintHandle, signal?: AbortSignal) => AsyncIterable<PrintStatus>;
 
-function worker(owner: string, status: Status) {
-  const base = buildDeps(harness({ status }), { status });
+interface Options {
+  address?: string;
+  profileCleanup?: () => Promise<void>;
+}
+
+function worker(
+  owner: string,
+  status: Status,
+  { address = WITH_AUTH, profileCleanup }: Options = {},
+) {
+  const opts = { status, ...(profileCleanup ? { profileCleanup } : {}) };
+  const base = buildDeps(harness(opts), opts);
   const fake = base.registry.transports.get("tr");
   if (!fake) throw new Error("no fake transport");
   const transport: TransportPlugin = {
@@ -40,7 +50,7 @@ function worker(owner: string, status: Status) {
         if (!target) throw new Error("no target");
         return { ...target, printerId: r.printerId };
       },
-      resolvePrinter: async (id) => ({ id, transportId: "tr", address: WITH_AUTH }),
+      resolvePrinter: async (id) => ({ id, transportId: "tr", address }),
       log: () => {},
     },
     claimIdleMs: 10,
@@ -83,4 +93,46 @@ test("a transport error that names the address is stored without the password", 
   const stored = `${row("a").error_json} ${row("a").notes} ${row("a").message} ${JSON.stringify(events)}`;
   expect(stored).not.toContain("S3cret");
   expect(String(row("a").error_json)).toContain("http://***@10.0.0.9:7125");
+});
+
+test("a printer moved to a new host after submit is watched at the old host, without the password", async () => {
+  enqueue("a");
+  const first = worker("w1", async function* (_h, signal) {
+    yield { state: "printing", progress: 0.1 };
+    await new Promise((stopped) => signal?.addEventListener("abort", stopped, { once: true }));
+  });
+  await until(() => row("a").state === "printing" && row("a").submitted_at !== null);
+  await first.stop();
+  const seen: (string | undefined)[] = [];
+  const moved = "http://admin:S3cret@10.0.0.10:7125";
+  const second = worker(
+    "w2",
+    async function* (handle) {
+      seen.push(handle.address);
+      yield { state: "done" };
+    },
+    { address: moved },
+  );
+  await until(() => row("a").state === "done");
+  await second.stop();
+  expect(seen).toEqual(["http://10.0.0.9:7125"]);
+});
+
+test("a note that names the address is stored without the password", async () => {
+  enqueue("a");
+  const w = worker(
+    "w1",
+    async function* () {
+      yield { state: "done" };
+    },
+    {
+      profileCleanup: async () => {
+        throw new Error(`profile still open on ${WITH_AUTH}`);
+      },
+    },
+  );
+  await until(() => row("a").state === "done");
+  await w.stop();
+  expect(String(row("a").notes)).toContain("http://***@10.0.0.9:7125");
+  expect(String(row("a").notes)).not.toContain("S3cret");
 });

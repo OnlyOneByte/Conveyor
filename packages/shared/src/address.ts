@@ -21,7 +21,7 @@ export function redactAddress(text: string): string {
   return text.replace(USERINFO, "$1***@");
 }
 
-const AUTHORITY_USERINFO = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)?([^/?#]*)@/i;
+const AUTHORITY_USERINFO = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)?([^/]*)@/i;
 const AUTHORITY_START = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
 
 export function splitUserinfo(address: string): { address: string; userinfo?: string } {
@@ -35,7 +35,7 @@ const NOT_USERINFO = /[^A-Za-z0-9\-._~!$&'()*+,;=:%]/g;
 
 export function withUserinfo(address: string, userinfo: string | undefined): string {
   if (!userinfo) return address;
-  const safe = userinfo.replace(NOT_USERINFO, (c) => encodeURIComponent(c));
+  const safe = userinfo.toWellFormed().replace(NOT_USERINFO, (c) => encodeURIComponent(c));
   const start = address.match(AUTHORITY_START)?.[0] ?? "";
   return `${start}${safe}@${address.slice(start.length)}`;
 }
