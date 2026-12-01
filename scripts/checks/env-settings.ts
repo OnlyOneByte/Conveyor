@@ -195,10 +195,32 @@ export const SHIPPED = [
   ...[...new Bun.Glob("packages/*/Dockerfile").scanSync({ cwd: ROOT })].sort(),
 ];
 
-export const devOnlyIn = (path: string, text = read(path)) =>
-  Object.keys(DEV_ONLY)
+export const PRELOADS: Record<string, RegExp> = {
+  "test-env": /test-env/,
+  "--preload": /--preload\b/,
+  "bun -r": /\bbun\b[^\n]*?["'\s]-r["'\s=]/,
+  BUN_OPTIONS: /\bBUN_OPTIONS\b/,
+};
+
+export const devOnlyIn = (path: string, text = read(path)) => [
+  ...Object.keys(DEV_ONLY)
     .filter((name) => new RegExp(`\\b${name}\\b`).test(text))
-    .map((name) => `${path}: ${name}`);
+    .map((name) => `${path}: ${name}`),
+  ...Object.entries(PRELOADS)
+    .filter(([, pattern]) => pattern.test(text))
+    .map(([name]) => `${path}: ${name}`),
+];
+
+function preloadKeys(node: unknown, at: string[]): string[] {
+  if (typeof node !== "object" || node === null || Array.isArray(node)) return [];
+  return Object.entries(node).flatMap(([key, value]) => [
+    ...(key === "preload" ? [[...at, key].join(".")] : []),
+    ...preloadKeys(value, [...at, key]),
+  ]);
+}
+
+export const preloadsOutsideTest = (text = read("bunfig.toml")) =>
+  preloadKeys(Bun.TOML.parse(text), []).filter((path) => path !== "test.preload");
 
 export const settings = [...code].filter((n) => !(n in INTERNAL)).sort();
 export const missing = (names: string[], from: Set<string>) => names.filter((n) => !from.has(n));
