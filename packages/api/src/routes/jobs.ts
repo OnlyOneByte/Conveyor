@@ -17,6 +17,7 @@ import { dbRecordJob, dbTypicalStageMs, openDb, queuedCancelRecord } from "@conv
 import { heldPrinterIds } from "@conveyor/shared/queue";
 import type { Queue } from "bullmq";
 import type { FastifyInstance } from "fastify";
+import type { Redis } from "ioredis";
 import { cancelJob } from "../cancel.js";
 import { type ActiveJob, withEstimates } from "../estimates.js";
 import type { LiveJobCounter } from "../live-jobs.js";
@@ -94,6 +95,7 @@ function activeJob(job: QueuedJob, event: JobStatusEvent): ActiveJob {
 export async function registerJobRoutes(
   app: FastifyInstance,
   jobs: JobLookup = reachableJobs,
+  commands: Redis = redis,
 ): Promise<void> {
   const logHubError = (err: unknown) => app.log.error({ err }, "job status subscriber error");
   const statusHub = createStatusHub(createSubscriber, logHubError);
@@ -125,9 +127,9 @@ export async function registerJobRoutes(
   };
 
   app.get("/jobs/active", async () => {
-    const ids = await redis.smembers(ACTIVE_JOBS_KEY);
+    const ids = await commands.smembers(ACTIVE_JOBS_KEY);
     if (ids.length === 0) return [];
-    const snapshots = await redis.mget(ids.map(jobSnapshotKey));
+    const snapshots = await commands.mget(ids.map(jobSnapshotKey));
     const active: JobStatusEvent[] = [];
     const stale: string[] = [];
     for (let i = 0; i < ids.length; i++) {
@@ -136,7 +138,7 @@ export async function registerJobRoutes(
       else active.push(evt);
     }
     if (stale.length) {
-      await redis.srem(ACTIVE_JOBS_KEY, ...stale).catch((err: unknown) => {
+      await commands.srem(ACTIVE_JOBS_KEY, ...stale).catch((err: unknown) => {
         app.log.warn({ err, jobIds: stale }, "settled jobs not pruned from the active set");
       });
     }
@@ -160,7 +162,7 @@ export async function registerJobRoutes(
 
   app.get<{ Params: { id: string } }>("/jobs/:id", async (req, reply) => {
     if (!isJobId(req.params.id)) return reply.code(404).send({ error: "unknown job" });
-    const snapshot = parseStatusEvent(await redis.get(jobSnapshotKey(req.params.id)));
+    const snapshot = parseStatusEvent(await commands.get(jobSnapshotKey(req.params.id)));
     if (!snapshot) return reply.code(404).send({ error: "unknown job" });
     return reply.send(withFields(snapshot, await readJob(snapshot.jobId)));
   });
@@ -173,16 +175,16 @@ export async function registerJobRoutes(
     if (!isJobId(jobId)) return reply.code(404).send({ ok: false, jobId, error: "unknown job" });
     const canceling = cancelJob(req.params.id, {
       getJob: (id) => jobQueue.getJob(id),
-      readSnapshot: async (id) => parseStatusEvent(await redis.get(jobSnapshotKey(id))),
+      readSnapshot: async (id) => parseStatusEvent(await commands.get(jobSnapshotKey(id))),
       requestCancel: async (id) => {
-        await redis
+        await commands
           .multi()
           .set(jobCancelKey(id), "1", "EX", CANCEL_TTL_SECONDS)
           .publish(jobControlChannel(id), "cancel")
           .exec();
       },
       settleCanceled: async (id, request) => {
-        const written = await publishStatus(redis, {
+        const written = await publishStatus(commands, {
           jobId: id,
           state: "canceled",
           at: Date.now(),
@@ -200,7 +202,7 @@ export async function registerJobRoutes(
 
   registerJobStream(app, {
     hub: statusHub,
-    snapshot: (id) => redis.get(jobSnapshotKey(id)),
+    snapshot: (id) => commands.get(jobSnapshotKey(id)),
     queued: async (id) => (await reach(jobQueue.getJob(id))) !== undefined,
   });
 }
