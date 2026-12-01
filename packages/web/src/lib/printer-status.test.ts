@@ -133,6 +133,17 @@ describe("printersSummary", () => {
       "1 printer · 2 jobs waiting",
     );
   });
+
+  test("names how many printers are busy or offline, not ready or still checking", () => {
+    const three = [voron, { ...voron, id: "two" }, { ...voron, id: "three" }];
+    expect(printersSummary(three, [], ["busy", "offline", "ready"])).toBe(
+      "3 printers · 1 busy · 1 offline",
+    );
+    expect(printersSummary(three, [job("a", "queued")], ["offline", "offline", "offline"])).toBe(
+      "3 printers · 3 offline · 1 job waiting",
+    );
+    expect(printersSummary(three, [], ["checking", "ready", "ready"])).toBe("3 printers");
+  });
 });
 
 describe("limitsText", () => {
