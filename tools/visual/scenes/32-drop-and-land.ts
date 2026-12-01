@@ -3,6 +3,7 @@ import { STL } from "./01-make.ts";
 
 const ZONE = "label.drop";
 const SAID = "[aria-live=polite]";
+const UPLOADS = "**/api/uploads";
 const INSTANT = "^(?:(?:0s|1e-06s)(?:, )?)+$";
 const uploadTab: Step = { click: "role=tab[name='Upload STL']" };
 const holdStl: Step = { drag: ZONE, name: "bin.stl", mime: "", text: STL };
@@ -15,6 +16,7 @@ const dropStl = (name: string, widths: (390 | 1440)[]): Scene => ({
   fullPage: false,
   record: true,
   steps: [
+    { stall: UPLOADS, method: "POST", status: 200, json: { uploadId: "dropped-bin" } },
     uploadTab,
     { waitFor: `${ZONE} >> text=Drop an STL file here` },
     { wait: 400 },
@@ -23,7 +25,9 @@ const dropStl = (name: string, widths: (390 | 1440)[]): Scene => ({
     { wait: 700 },
     { ...holdStl, end: "drop" },
     { waitFor: `${SAID} >> text=Uploading bin.stl.` },
+    { waitFor: `${ZONE} >> text=Uploading bin.stl…` },
     { absent: `${ZONE}.over` },
+    { release: UPLOADS },
     { waitFor: `${ZONE}.ready >> text=ready to print` },
     { waitFor: `${SAID} >> text=bin.stl is uploaded and ready to print.` },
     { wait: 900 },
