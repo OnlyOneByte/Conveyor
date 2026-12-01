@@ -47,7 +47,8 @@ describe("the first start of an install", () => {
     expect(refused).toStartWith(
       "refusing to start: this install ran the Redis queue, and its jobs haven't been moved to SQLite yet, but REDIS_URL is unset.",
     );
-    expect(refused).toContain("docker compose --profile redis up -d redis");
+    expect(refused).toContain("Set REDIS_URL for the worker to the Redis the old release used");
+    expect(refused).not.toContain("docker compose --profile redis up -d redis");
     expect(metaOf(db, REDIS_IMPORT_KEY)).toBeUndefined();
   });
 

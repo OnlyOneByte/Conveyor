@@ -67,7 +67,13 @@ describe("PUT /catalog/printers refusing a secrets write", () => {
   });
 
   test("a new address without the secrets again is a 409 on the secrets field", async () => {
-    const refused = await put("/catalog/printers", printer({ address: "127.0.0.1:7126" }));
+    const moved = { id: "refusals-moved" };
+    const saved = await put("/catalog/printers", printer({ ...moved, secrets: { apiKey: "k" } }));
+    expect(saved.status).toBe(200);
+    const refused = await put(
+      "/catalog/printers",
+      printer({ ...moved, address: "127.0.0.1:7126" }),
+    );
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual({
       error: expect.stringContaining("Enter them again, or clear the saved secrets"),

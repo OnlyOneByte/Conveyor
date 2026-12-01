@@ -5,7 +5,7 @@ import {
   jobRequestSchema,
   parseStatusEvent,
 } from "@conveyor/shared";
-import { dbRecordJob, queuedCancelRecord } from "@conveyor/shared/db";
+import { dbRecordJob, dbReleaseRetry, queuedCancelRecord } from "@conveyor/shared/db";
 import { appendEvent, DEFAULT_TIMING, enqueueJob, holdPrinter } from "@conveyor/shared/queue";
 import { type JobType, Queue } from "bullmq";
 import { Redis } from "ioredis";
@@ -43,6 +43,7 @@ export interface ImportCounts {
   failed: number;
   held: number;
   skipped: number;
+  released: number;
 }
 
 function within<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
@@ -64,7 +65,7 @@ export async function readRedisQueue(
     retryStrategy: () => null,
   });
   connection.on("error", () => {});
-  const queue = new Queue(name, { connection });
+  const queue = new Queue(name, { connection, skipMetasUpdate: true });
   queue.on("error", () => {});
   const about = async (id: string, state: string, data: unknown, timestamp: number) => ({
     id,
@@ -139,8 +140,19 @@ function settleFailed(
 }
 
 export function importRedisQueue(db: Database, jobs: RedisJob[], at: number): ImportCounts {
-  const counts: ImportCounts = { queued: 0, canceled: 0, failed: 0, held: 0, skipped: 0 };
+  const counts: ImportCounts = {
+    queued: 0,
+    canceled: 0,
+    failed: 0,
+    held: 0,
+    skipped: 0,
+    released: 0,
+  };
   const known = db.query<{ one: number }, [string]>("SELECT 1 AS one FROM jobs WHERE id = ?");
+  const unqueuedRetries = db.query<{ id: string; by: string }, []>(
+    `SELECT id, retried_by AS by FROM jobs
+      WHERE retried_by IS NOT NULL AND NOT EXISTS (SELECT 1 FROM jobs r WHERE r.id = jobs.retried_by)`,
+  );
   db.transaction(() => {
     for (const job of [...jobs].sort((a, b) => a.timestamp - b.timestamp)) {
       if (known.get(job.id)) {
@@ -165,6 +177,10 @@ export function importRedisQueue(db: Database, jobs: RedisJob[], at: number): Im
         );
       }
     }
+    for (const claim of unqueuedRetries.all()) {
+      dbReleaseRetry(db, claim.id, claim.by);
+      counts.released++;
+    }
     const done = db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)");
     done.run(REDIS_IMPORT_KEY, JSON.stringify({ at, ...counts }));
     done.run(MODE_KEY, "sqlite");
@@ -172,9 +188,12 @@ export function importRedisQueue(db: Database, jobs: RedisJob[], at: number): Im
   return counts;
 }
 
-const refusal = (why: string) =>
+const refusal = (why: string, fix: string) =>
   `refusing to start: this install ran the Redis queue, and its jobs haven't been moved to SQLite yet, but ${why}. ` +
-  `Start Redis once (docker compose --profile redis up -d redis), then start the worker again (${MIGRATION})`;
+  `${fix}, then start the worker again (${MIGRATION})`;
+const START_REDIS = "Start Redis once (docker compose --profile redis up -d redis)";
+const SET_URL =
+  "Set REDIS_URL for the worker to the Redis the old release used (Compose's is redis://redis:6379)";
 
 export const importedLine = (c: ImportCounts) =>
   `moved the Redis queue to SQLite: ${c.queued} queued, ${c.canceled} canceled, ${c.failed} failed (${c.held} printer(s) held), ${c.skipped} already in SQLite`;
@@ -192,13 +211,13 @@ export async function moveRedisQueue(
     importRedisQueue(db, [], now());
     return null;
   };
-  if (!env.REDIS_URL) return ranRedis ? refusal("REDIS_URL is unset") : nothing();
+  if (!env.REDIS_URL) return ranRedis ? refusal("REDIS_URL is unset", SET_URL) : nothing();
   let jobs: RedisJob[];
   try {
     jobs = await read(env.REDIS_URL, REDIS_CHECK_MS);
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
-    if (ranRedis) return refusal(`Redis can't be reached (${why})`);
+    if (ranRedis) return refusal(`Redis can't be reached (${why})`, START_REDIS);
     log.warn(
       `no Redis queue to move: Redis can't be reached (${why}), and this install never ran it`,
     );

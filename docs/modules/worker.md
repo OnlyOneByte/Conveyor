@@ -99,16 +99,20 @@ one first ([self-hosting.md](../self-hosting.md#upgrading-to-the-release-that-re
   | `active` (its worker was stopped for the upgrade), or an id only in `jobs:active` | `failed` with `ORPHAN_REASON`, "the worker stopped before recording how this job ended; check the printer before you retry", at the stage from its snapshot. If that snapshot reached `transferring` or `printing`, its printer is held with `IMPORT_HOLD_REASON`: "the worker stopped while this job was sending to or printing on this printer, before the Redis queue was moved to SQLite; check the printer before releasing it" |
   | a job whose request doesn't parse (`jobRequestSchema`) | `failed` with "its request couldn't be read when the Redis queue was moved to SQLite" |
 
-  In the same transaction it sets `meta.redis_imported_at` (the time and the counts) and `meta.queue_mode` to
+  Then it releases every `retried_by` claim whose retry has no `jobs` row (`dbReleaseRetry`): the Redis-era api
+  claimed the retry and then failed before enqueueing it, so the original returns to **Needs you**. Its `Queue`
+  is opened with `skipMetasUpdate`, so reading writes nothing to Redis.
+
+  In the same transaction it sets `meta.redis_imported_at` (the time and the counts, `released` included) and `meta.queue_mode` to
   `sqlite`, then logs one line, such as
   `moved the Redis queue to SQLite: 3 queued, 0 canceled, 1 failed (1 printer(s) held), 0 already in SQLite`.
 - **After it ran.** Redis is never read again, even with `REDIS_URL` still set, and Redis itself is left
   untouched.
 - **Refusals.** When the install ran Redis but `REDIS_URL` is unset, or Redis can't be reached, it writes nothing
   and the worker exits 1 with "refusing to start: this install ran the Redis queue, and its jobs haven't been
-  moved to SQLite yet, but <REDIS_URL is unset | Redis can't be reached (…)>. Start Redis once (docker compose
-  --profile redis up -d redis), then start the worker again
-  (docs/self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue)". Nothing is half-moved.
+  moved to SQLite yet, but …", then the fix and the upgrade section's link. With `REDIS_URL` unset the fix is
+  "Set REDIS_URL for the worker to the Redis the old release used (Compose's is redis://redis:6379)"; with Redis
+  unreachable it is "Start Redis once (docker compose --profile redis up -d redis)". Nothing is half-moved.
 - **An install that never ran Redis.** With no `REDIS_URL` it reads nothing. With `REDIS_URL` set but Redis
   unreachable (the default Compose stack, where the `redis` service stays under its profile) it logs one
   warning. A Redis that does answer is read and moved as above. Either way it records `redis_imported_at`, so it

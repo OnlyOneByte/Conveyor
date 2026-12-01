@@ -24,7 +24,7 @@ packages/worker/        job worker on the SQLite queue, drives generate → slic
 packages/web/           SvelteKit PWA (Belt UI rewrite in progress, see Stack)
 plugins/<kind>/<name>/  generators | slicers | transports
 plugins/registry/builtin/  buildRegistry(): the built-in plugin set the worker loads
-scripts/checks/         house-rule checkers (comments, casts, file size, coverage, bundle budget, layout bundle, raw colours, test leaks and their temp-prefix scan, image scan)
+scripts/checks/         house-rule checkers (comments, casts, file size, coverage, bundle budget, layout bundle, raw colours, Redis pins, test leaks and their temp-prefix scan, image scan)
 tools/visual/           screenshot and GIF capture for UI PRs
 docs/                   all prose; index in docs/README.md
 ```

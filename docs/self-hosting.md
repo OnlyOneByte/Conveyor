@@ -487,12 +487,14 @@ This release removes the Redis queue. SQLite is the only job queue, and the api 
    - **failed:** jobs that were running when the old worker stopped, which fail with "the worker stopped before recording how this job ended; check the printer before you retry" and show in **Needs you**, and any job whose request couldn't be read, which fails with "its request couldn't be read when the Redis queue was moved to SQLite".
    - **printer(s) held:** of those failed jobs, the ones that were sending to or printing on a printer hold that printer, with "the worker stopped while this job was sending to or printing on this printer, before the Redis queue was moved to SQLite; check the printer before releasing it". Check each held printer, since the print may be on the bed or still running, then choose **Release hold** on its card on the Printers page ([Releasing a held printer](#releasing-a-held-printer)).
    - **already in SQLite:** jobs the database already had, left as they were.
+
+   A failed job whose retry the old api claimed but never queued comes back to **Needs you**, so you can retry it again.
 5. **Stop Redis.** Remove `COMPOSE_PROFILES=redis` from `.env`, then run `docker compose stop redis`. Compose still gives the worker `REDIS_URL`, but it never reads it again. Keep the `conveyor_redis_data` volume until you're sure you won't roll back; then `docker compose rm -f redis` and `docker volume rm conveyor_redis_data` delete it.
 
 **If the api or the worker refuses to start.** With `CONVEYOR_QUEUE=redis` still in `.env`, both stop at startup with "CONVEYOR_QUEUE=redis is no longer supported: the Redis queue was retired, and SQLite is the only job queue. …": remove the line (step 2). Otherwise the worker refuses when this install ran the Redis queue and it can't read that queue. It moves nothing until it has read the whole queue, so no job is half-moved. Compose restarts it with a growing delay, so `--wait` fails, `docker compose ps` shows the worker `restarting`, and `docker compose logs worker` repeats one of:
 
 ```
-refusing to start: this install ran the Redis queue, and its jobs haven't been moved to SQLite yet, but REDIS_URL is unset. Start Redis once (docker compose --profile redis up -d redis), then start the worker again (docs/self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue)
+refusing to start: this install ran the Redis queue, and its jobs haven't been moved to SQLite yet, but REDIS_URL is unset. Set REDIS_URL for the worker to the Redis the old release used (Compose's is redis://redis:6379), then start the worker again (docs/self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue)
 ```
 
 ```
