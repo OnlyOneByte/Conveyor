@@ -4,6 +4,7 @@ import { fleetPage } from "./13-printers.ts";
 const GARAGE = ".card:has(#printer-klipper-garage) .how";
 const V6 = ".card:has(#printer-v6) .how";
 const LONG = ".card:has(#printer-long-host) .how";
+const LAN = ".card:has(#printer-lan) .how";
 
 const health = (name: string, widths: (390 | 1440)[]): Scene => ({
   ...fleetPage(
@@ -34,6 +35,13 @@ const far = [
     address: "voron-trident-300.workshop.garage.home.arpa:7125",
     hasSecrets: false,
   },
+  {
+    id: "lan",
+    transportId: "moonraker",
+    name: "Bench Klipper",
+    address: "192.168.100.200",
+    hasSecrets: false,
+  },
 ];
 
 const longAddress = (name: string, widths: (390 | 1440)[]): Scene => ({
@@ -50,6 +58,8 @@ const longAddress = (name: string, widths: (390 | 1440)[]): Scene => ({
     { waitFor: `${LONG} .at >> text=· voron-trident-300.workshop.garage.home.arpa:7125` },
     { absent: `${V6} .at:not(:has(wbr:nth-of-type(7)))` },
     { absent: `${LONG} .at:not(:has(wbr:nth-of-type(6)))` },
+    { waitFor: `${LAN} .at >> text=· 192.168.100.200` },
+    { lines: `${LAN} .at`, max: 1 },
     { fits: V6 },
     { fits: LONG },
   ],

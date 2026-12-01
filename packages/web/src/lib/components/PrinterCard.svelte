@@ -21,8 +21,7 @@
     await run();
     opening = false;
   }
-  let releasing = false;
-  let refused = "";
+  let [releasing, refused] = [false, ""];
 
   async function releaseHold() {
     releasing = true;
@@ -114,6 +113,7 @@
   }
   p, h3 { margin: 0; }
   .how { font: 500 var(--fs-chip) var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .how .at { display: inline-block; max-width: 100%; }
   .pill { display: inline-flex; align-items: center; gap: var(--s1-5); min-height: 28px; padding: 0 var(--s2-5); border: 1.5px solid currentColor; border-radius: var(--r-pill); font-weight: 700; font-size: var(--fs-chip); white-space: nowrap; }
   .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   .pill.back::before { animation: ping var(--t-hop) var(--ease-move); }
