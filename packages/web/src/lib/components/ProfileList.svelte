@@ -140,6 +140,8 @@
     .go .word { display: none; }
     .t { flex-direction: column; align-items: flex-start; gap: var(--s1); }
     .tag { min-height: 20px; padding: 0 var(--s2); }
-    .big.danger { padding: 0 var(--s3); }
+    .big.danger { padding: 0 var(--s3); margin-bottom: var(--s2-5); }
+    li:has(.danger) { flex-wrap: wrap; row-gap: 0; }
+    li:has(.danger) .row { flex-basis: 100%; padding-bottom: var(--s1-5); }
   }
 </style>

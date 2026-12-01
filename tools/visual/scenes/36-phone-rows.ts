@@ -37,9 +37,10 @@ export const scenes: Scene[] = [
     "settings-rows-phone",
     [390],
     [
-      { lines: `${ADDED} .facts`, max: 2 },
+      { lines: `${ADDED} .facts`, max: 1 },
       { above: `${ADDED} .t b`, of: `${ADDED} .tag` },
-      { inside: `${ADDED} .big.danger`, of: `${ADDED} .row` },
+      { above: `${ADDED} .facts`, of: `${ADDED} .big.danger` },
+      { inside: `${ADDED} .big.danger`, of: ADDED },
     ],
   ),
   profileRows("settings-rows-wide", [1440], [{ sameLine: [`${ADDED} .t b`, `${ADDED} .tag`] }]),

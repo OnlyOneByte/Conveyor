@@ -46,12 +46,12 @@
   }
 
   async function move(by: number) {
+    const here = document.activeElement?.closest("li")?.querySelector<HTMLElement>("a[data-id]");
     const at = Math.max(
       0,
-      rows.findIndex((row) => row.id === current?.id),
+      rows.findIndex((row) => row.id === (here?.dataset.id ?? current?.id)),
     );
-    chosen =
-      rows[document.activeElement?.closest("[data-id]") ? step(at, by, rows.length) : at]?.id;
+    chosen = rows[here ? step(at, by, rows.length) : at]?.id;
     await tick();
     root.querySelector<HTMLElement>(`[data-id="${CSS.escape(chosen ?? "")}"]`)?.focus();
   }

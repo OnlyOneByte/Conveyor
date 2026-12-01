@@ -157,6 +157,8 @@ test("one page's change captures only the scenes that reach it", () => {
     "jobs-row-lands-reduced",
     "jobs-failed-retry-wide",
     "jobs-failed-retry-phone",
+    "jobs-retry-own-row",
+    "jobs-retry-keys",
     "jobs-row-revisit",
     "jobs-row-filter",
   ])

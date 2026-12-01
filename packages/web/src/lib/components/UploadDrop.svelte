@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createEventDispatcher } from "svelte";
+  import { createEventDispatcher, tick } from "svelte";
   import { announce } from "#lib/announce.js";
   import { type Drag, dragKind, isStl } from "#lib/drag-file.js";
   import { fileSize } from "#lib/make.js";
@@ -24,6 +24,13 @@
   let picks = 0;
   let input: HTMLInputElement;
   let last: File | null = null;
+  let again: HTMLButtonElement | null = null;
+  let retried = false;
+
+  $: if (retried && !uploading && (ready || error)) {
+    retried = false;
+    void tick().then(() => (ready ? input : again)?.focus());
+  }
 
   function take(file: File | null | undefined, dropped = false) {
     drag = null;
@@ -75,7 +82,7 @@
       <Notice tone="err" title="The file didn't upload" role="alert" stamp={picks}>
         <span id="upload-error" slot="message">{error}</span>
         <ErrorDetails detail={why} />
-        <button class="btn" type="button" slot="action" on:click={() => take(last)}>Try again</button>
+        <button class="btn" type="button" slot="action" bind:this={again} on:click={() => ((retried = true), take(last))}>Try again</button>
       </Notice>
     {:else}
       <Notice tone="err" title="The file didn't upload" role="alert" stamp={picks}>

@@ -73,6 +73,7 @@ export const scenes: Scene[] = [
       { click: ".up .notice button >> text=Try again" },
       { waitFor: ".up .drop.ready >> text=ready to print" },
       { absent: ".up .notice" },
+      { waitFor: ".up .drop input:focus", timeout: 3000 },
       { wait: 900 },
     ],
   },
