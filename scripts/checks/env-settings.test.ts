@@ -17,6 +17,7 @@ import {
   NOT_READ_BY_CODE,
   namesIn,
   PASSED,
+  PRELOADS,
   preloadsOutsideTest,
   ROOT,
   readers,
@@ -65,6 +66,28 @@ describe("dev-only settings stay out of what ships", () => {
     ]);
     expect(Object.keys(DEV_ONLY).length).toBeGreaterThan(0);
   });
+
+  test("a preload of the test setup, or a way to add one, is refused", () => {
+    const cmd = 'CMD ["bun", "--preload", "./scripts/test-env.ts", "src/index.ts"]\n';
+    expect(devOnlyIn("packages/api/Dockerfile", cmd)).toEqual([
+      "packages/api/Dockerfile: test-env",
+      "packages/api/Dockerfile: --preload",
+    ]);
+    const options = '#!/bin/sh\nexport BUN_OPTIONS="--smol"\nexec "$@"\n';
+    expect(devOnlyIn("scripts/docker-entrypoint.sh", options)).toEqual([
+      "scripts/docker-entrypoint.sh: BUN_OPTIONS",
+    ]);
+    expect(
+      devOnlyIn("packages/worker/Dockerfile", 'CMD ["bun", "-r", "./x.ts", "y.ts"]\n'),
+    ).toEqual(["packages/worker/Dockerfile: bun -r"]);
+    const compose = "    command: bun -r ./setup.ts src/index.ts\n";
+    expect(devOnlyIn("docker-compose.yml", compose)).toEqual(["docker-compose.yml: bun -r"]);
+    expect(devOnlyIn(".env.example", "PRELOAD=./scripts/test-env.ts\n")).toEqual([
+      ".env.example: test-env",
+    ]);
+    expect(devOnlyIn("x", 'RUN test -r "$ORCA_DATADIR" && bunx foo -rf\n')).toEqual([]);
+    expect(Object.keys(PRELOADS)).toEqual(["test-env", "--preload", "bun -r", "BUN_OPTIONS"]);
+  });
 });
 
 describe("bunfig.toml, which the api and worker images read on every start", () => {
@@ -73,7 +96,8 @@ describe("bunfig.toml, which the api and worker images read on every start", () 
   });
 
   test("a top-level or other table's preload is refused", () => {
-    const top = 'preload = ["./scripts/test-env.ts"]\n\n[test]\npreload = ["./scripts/test-env.ts"]\n';
+    const top =
+      'preload = ["./scripts/test-env.ts"]\n\n[test]\npreload = ["./scripts/test-env.ts"]\n';
     expect(preloadsOutsideTest(top)).toEqual(["preload"]);
     expect(preloadsOutsideTest('[run]\npreload = ["./x.ts"]\n')).toEqual(["run.preload"]);
     expect(preloadsOutsideTest('[test]\npreload = ["./scripts/test-env.ts"]\n')).toEqual([]);
