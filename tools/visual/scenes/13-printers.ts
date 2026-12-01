@@ -132,6 +132,8 @@ export const scenes: Scene[] = [
     { waitFor: `${dialog} >> text=Printer software` },
     { click: `${dialog} button[type=submit]` },
     { waitFor: "text=Give the printer a name." },
+    { waitFor: `${dialog} .field:has(input[name=id]) .box + .error + .hint` },
+    { waitFor: `${dialog} .field:has(input[name=address]) .box + .error + .hint` },
     { wait: 400 },
   ]),
   fleetPage(

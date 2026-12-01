@@ -11,7 +11,7 @@
   export let name = "";
   export let autocomplete: "off" | undefined = undefined;
   const id = uid("field");
-  $: described = [unit && `${id}-unit`, hint && `${id}-hint`, error && `${id}-error`]
+  $: described = [unit && `${id}-unit`, error && `${id}-error`, hint && `${id}-hint`]
     .filter(Boolean)
     .join(" ");
 </script>
@@ -33,8 +33,8 @@
     />
     {#if unit}<span id="{id}-unit" class="unit">{unit}</span>{/if}
   </div>
-  {#if hint}<p id="{id}-hint" class="hint">{hint}</p>{/if}
   {#if error}<p id="{id}-error" class="error">{error}</p>{/if}
+  {#if hint}<p id="{id}-hint" class="hint">{hint}</p>{/if}
 </div>
 
 <style>

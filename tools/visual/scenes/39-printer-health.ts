@@ -12,6 +12,7 @@ const health = (name: string, widths: (390 | 1440)[]): Scene => ({
     [
       { waitFor: "main .sub >> text=3 printers · 1 busy · 1 offline · 3 jobs waiting" },
       { waitFor: `${GARAGE} .at >> text=· garage.local:7125` },
+      { computed: "main ul.grid", property: "align-items", matches: "^start$" },
       { wait: 900 },
     ],
     true,

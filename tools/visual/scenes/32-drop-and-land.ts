@@ -117,6 +117,19 @@ export const scenes: Scene[] = [
   rowLands("jobs-row-lands-wide", [1440]),
   rowLands("jobs-row-lands-phone", [390]),
   {
+    name: "jobs-row-lands-reduced",
+    route: "/jobs",
+    ready: "[data-id]",
+    widths: [1440],
+    fullPage: false,
+    reducedMotion: true,
+    steps: [
+      ...lands,
+      { computed: ROW, property: "animation-duration", matches: INSTANT },
+      { computed: `${ROW} .g`, property: "animation-duration", matches: INSTANT },
+    ],
+  },
+  {
     name: "jobs-row-revisit",
     route: "/jobs",
     ready: "[data-id]",

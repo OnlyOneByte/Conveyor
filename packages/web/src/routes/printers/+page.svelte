@@ -143,6 +143,6 @@
 {#if Dialog}<svelte:component this={Dialog} bind:open printer={editing} {transports} {generators} taken={printers.map((p) => p.id)} jobs={editingJobs} changed={refresh} />{/if}
 
 <style>
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); align-items: start; gap: var(--s4); margin: 0; padding: 0; list-style: none; }
   @media (max-width: 759px) { .grid { grid-template-columns: 1fr; } }
 </style>
