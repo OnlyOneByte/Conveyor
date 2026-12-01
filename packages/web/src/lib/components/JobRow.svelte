@@ -40,8 +40,8 @@
   }
   li:first-child .row { border-top: 0; }
   li { position: relative; }
-  .row.can { padding-bottom: calc(var(--s2) * 2 + 32px); }
-  .again { position: absolute; left: calc(var(--s4) + 28px + var(--s3-5)); bottom: var(--s2); min-height: 32px; }
+  .row.can { padding-bottom: calc(var(--s2) * 2 + var(--s6)); }
+  .again { position: absolute; left: calc(var(--s4) + 28px + var(--s3-5)); bottom: var(--s2); min-height: var(--s6); }
   @media (pointer: coarse) { .row.can { padding-bottom: calc(var(--s2) * 2 + var(--tap)); } .again { min-height: var(--tap); } }
   @media (hover: hover) { .row:hover { background: var(--sunk); } }
   .row.sel { background: var(--sunk); box-shadow: inset 3px 0 0 var(--focus); }
