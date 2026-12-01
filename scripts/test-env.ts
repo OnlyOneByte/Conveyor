@@ -1,0 +1,1 @@
+process.env.CONVEYOR_SEED_DEMO_PRINTERS ??= "1";

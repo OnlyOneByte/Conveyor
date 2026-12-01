@@ -12,7 +12,9 @@ test("seeded jobs get distinct times, so history lists them in one order", async
     await seedHistory(resolve(import.meta.dir, "../.."), env);
     const conn = Db.openDb(env.DB_PATH, env);
     const listed = Db.dbListJobs(conn);
+    const printers = Db.dbListPrinters(conn).map((p) => p.id);
     conn.close();
+    expect(printers.sort()).toEqual(["elegoo-1", "klipper-garage"]);
     expect(listed.map((job) => job.id)).toEqual(SEEDED_JOBS.map((job) => job.id).reverse());
     const times = listed.map((job) => job.updatedAt);
     expect(new Set(times).size).toBe(SEEDED_JOBS.length);

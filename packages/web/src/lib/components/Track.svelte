@@ -104,7 +104,7 @@
     </div>
   </div>
   <div class="bins">
-    <a class="slot done" href="/jobs?day=today">{BINS.finished}<span class="n">{today(finished)}</span></a>
+    <a class="slot" class:done={finished > 0} href="/jobs?day=today">{BINS.finished}<span class="n">{today(finished)}</span></a>
     {#if needs}{#if needs.length}<NeedsYou jobs={needs} {onAction} />{/if}{:else if failed}<span class="slot needs">{BINS.needs}<span class="n">{failed}</span></span>{/if}
   </div>
 </section>
@@ -112,7 +112,7 @@
 <style>
   .belt { display: grid; grid-template-columns: 150px minmax(0, 1fr) 170px; gap: var(--s4); align-items: end; min-height: 110px; }
   .queue { display: grid; gap: var(--s1); }
-  .slot { display: flex; align-items: center; gap: var(--s2); min-height: 38px; padding: 0 var(--s2-5); border: 1.5px dashed var(--muted); border-radius: var(--r-inner); background: var(--sunk); font-size: var(--fs-chip); font-weight: 700; white-space: nowrap; }
+  .slot { display: flex; align-items: center; gap: var(--s2); min-height: 38px; padding: 0 var(--s2-5); border: 1.5px dashed var(--muted); border-radius: var(--r-inner); background: var(--sunk); color: var(--ink); font-size: var(--fs-chip); font-weight: 700; white-space: nowrap; text-decoration: none; }
   .n { margin-left: auto; font: 500 var(--fs-mono) var(--mono); color: var(--muted); }
   @media (pointer: coarse) { .slot { min-height: var(--tap); } }
   .bins { display: grid; gap: var(--s1-5); }

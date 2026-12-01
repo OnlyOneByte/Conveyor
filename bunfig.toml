@@ -2,6 +2,7 @@
 registry = "https://registry.npmjs.org"
 
 [test]
+preload = ["./scripts/test-env.ts"]
 pathIgnorePatterns = ["tools/visual/**", "packages/shared/test/sweep-probe-*/**"]
 coverageSkipTestFiles = false
 coveragePathIgnorePatterns = [

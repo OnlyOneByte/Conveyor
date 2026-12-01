@@ -48,7 +48,7 @@ export function openDb(
     encryptPlaintextSecrets(db);
     moveAddressUserinfo(db);
   }).immediate();
-  seedDefaults(db);
+  seedDefaults(db, env.CONVEYOR_SEED_DEMO_PRINTERS === "1");
   singleton = db;
   singletonPath = path;
   return db;
@@ -62,7 +62,7 @@ function countRows(db: Database, table: "printers" | "profiles"): number {
   return db.query<{ n: number }, []>(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n ?? 0;
 }
 
-function seedDefaults(db: Database): void {
+function seedDefaults(db: Database, demoPrinters: boolean): void {
   const now = Date.now();
   const insertProfile = db.prepare(
     "INSERT INTO profiles (id, slicer_id, name, path, gcode_flavor, created_at) VALUES (?,?,?,?,?,?)",
@@ -78,6 +78,7 @@ function seedDefaults(db: Database): void {
     if (countRows(db, "printers") > 0 || countRows(db, "profiles") > 0) return;
     for (const p of DEFAULT_PROFILES)
       insertProfile.run(p.id, p.slicerId, p.name, p.path, p.gcodeFlavor, now);
+    if (!demoPrinters) return;
     for (const p of DEFAULT_PRINTERS)
       insertPrinter.run(p.id, p.transportId, p.name, p.address, null, now);
   });

@@ -33,10 +33,24 @@ afterEach(() => {
 });
 
 describe("openDb seeding", () => {
-  test("seeds the default catalog on a fresh database", () => {
-    const db = openDb(freshPath());
-    expect(dbListPrinters(db)).toHaveLength(DEFAULT_PRINTERS.length);
+  test("a fresh production database gets the bundled profiles and no printers", () => {
+    const db = openDb(freshPath(), {});
+    expect(dbListPrinters(db)).toEqual([]);
     expect(dbListProfiles(db)).toHaveLength(DEFAULT_PROFILES.length);
+  });
+
+  test("CONVEYOR_SEED_DEMO_PRINTERS=1 seeds the demo printers too", () => {
+    const db = openDb(freshPath(), { CONVEYOR_SEED_DEMO_PRINTERS: "1" });
+    const ids = (list: { id: string }[]) => list.map((p) => p.id).sort();
+    expect(ids(dbListPrinters(db))).toEqual(ids(DEFAULT_PRINTERS));
+    expect(dbListProfiles(db)).toHaveLength(DEFAULT_PROFILES.length);
+  });
+
+  test("only the exact value 1 turns the demo printers on", () => {
+    for (const value of ["", "0", "true", "yes"]) {
+      const db = openDb(freshPath(), { CONVEYOR_SEED_DEMO_PRINTERS: value });
+      expect(dbListPrinters(db)).toEqual([]);
+    }
   });
 
   test("reopens cleanly after every printer is deleted and keeps zero printers", () => {
@@ -94,7 +108,11 @@ describe("openDb seeding", () => {
 await Bun.sleep(Math.max(0, ${startAt} - Date.now()));
 openDb(${JSON.stringify(path)});`;
     const procs = [0, 1, 2].map(() =>
-      Bun.spawn([process.execPath, "-e", script], { stdout: "ignore", stderr: "pipe" }),
+      Bun.spawn([process.execPath, "-e", script], {
+        env: { ...process.env, CONVEYOR_SEED_DEMO_PRINTERS: "1" },
+        stdout: "ignore",
+        stderr: "pipe",
+      }),
     );
     const results = await Promise.all(
       procs.map(async (p) => ({

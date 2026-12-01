@@ -189,6 +189,10 @@ test("one page's change captures only the scenes that reach it", () => {
   expect(named("packages/web/src/lib/components/NextStep.svelte")).toContain(
     "first-run-printers-save",
   );
+  const make = named("packages/web/src/routes/+page.svelte");
+  for (const scene of ["fresh-install-make-wide", "fresh-install-make-phone"])
+    expect(make).toContain(scene);
+  expect(named("packages/web/src/routes/jobs/+page.svelte")).toContain("fresh-install-jobs");
   expect(named("packages/web/src/lib/components/MakeMat.svelte")).toContain("first-load-enter");
   const card = named("packages/web/src/lib/components/PrinterCard.svelte");
   for (const scene of ["printers-health-wide", "printers-long-address-phone"])
@@ -201,6 +205,7 @@ test("shared styles, tooling, other packages and deleted files capture everythin
     "packages/web/src/lib/styles/tokens.css",
     "tools/visual/capture.ts",
     "packages/api/src/index.ts",
+    "packages/shared/src/db/index.ts",
     "bun.lock",
     "packages/web/src/routes/gone/+page.svelte",
     "packages/web/src/app.html",

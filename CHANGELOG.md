@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### A new install starts with no printers (#883)
+
+- **What changes:** a new database gets the bundled slicer profiles and no printers, so a first-time user sees **Add your first printer** instead of two placeholder printers that can't answer.
+- **Existing installs:** nothing changes. A database that has been opened before keeps its printers, including the two demo ones if you never removed them; delete them on Printers if you don't use them.
+- **Development:** `CONVEYOR_SEED_DEMO_PRINTERS=1` seeds the demo printers "Garage Klipper" and "Elegoo Neptune" into a new database. The tests and the visual stack set it ([docs/self-hosting.md](docs/self-hosting.md#local-development-without-docker)).
+
 ### MOONRAKER_API_KEY is retired (#860)
 
 - **What changes:** the worker no longer sends `MOONRAKER_API_KEY` to Moonraker printers that have no key of their own, so a printer pointed at a new host can't collect it.

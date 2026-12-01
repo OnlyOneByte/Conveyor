@@ -3,7 +3,7 @@
 </script>
 
 <div class="next" role="status">
-  <p><b>{name} is set up.</b> Next, make something to print.</p>
+  <p><b>{name} is added.</b> Next, make something to print.</p>
   <a class="btn primary" href="/">Make something</a>
 </div>
 

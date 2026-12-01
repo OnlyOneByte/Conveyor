@@ -14,8 +14,8 @@ Run the whole stack with `docker compose up --build`. To run without engines (no
 a local Redis and use stub mode:
 
 ```bash
-CONVEYOR_ENGINE_STUB=1 bun run dev:worker
-CONVEYOR_ENGINE_STUB=1 bun run dev:api
+CONVEYOR_ENGINE_STUB=1 CONVEYOR_SEED_DEMO_PRINTERS=1 bun run dev:worker
+CONVEYOR_ENGINE_STUB=1 CONVEYOR_SEED_DEMO_PRINTERS=1 bun run dev:api
 ```
 
 The web dev server (`vite dev` in `packages/web`) proxies `/api/`, WebSocket included, to the api and strips

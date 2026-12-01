@@ -62,7 +62,7 @@ export async function seedHistory(
   env: Record<string, string | undefined>,
 ): Promise<void> {
   const db: typeof Db = await import(join(root, "packages/shared/src/db/index.ts"));
-  const conn = db.openDb(env.DB_PATH, env);
+  const conn = db.openDb(env.DB_PATH, { ...env, CONVEYOR_SEED_DEMO_PRINTERS: "1" });
   const first = Date.now() - SEEDED_JOBS.length * 1000;
   const settle = conn.prepare("UPDATE jobs SET created_at = ?1, updated_at = ?1 WHERE id = ?2");
   try {
