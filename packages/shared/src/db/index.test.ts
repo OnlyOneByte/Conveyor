@@ -16,6 +16,7 @@ import {
 import { DEFAULT_PRINTERS, DEFAULT_PROFILES } from "./seed";
 
 const dirs: string[] = [];
+const DEMO = { CONVEYOR_SEED_DEMO_PRINTERS: "1" };
 
 function freshPath(): string {
   const dir = mkdtempSync(join(tmpdir(), "conveyor-db-"));
@@ -40,7 +41,7 @@ describe("openDb seeding", () => {
   });
 
   test("CONVEYOR_SEED_DEMO_PRINTERS=1 seeds the demo printers too", () => {
-    const db = openDb(freshPath(), { CONVEYOR_SEED_DEMO_PRINTERS: "1" });
+    const db = openDb(freshPath(), DEMO);
     const ids = (list: { id: string }[]) => list.map((p) => p.id).sort();
     expect(ids(dbListPrinters(db))).toEqual(ids(DEFAULT_PRINTERS));
     expect(dbListProfiles(db)).toHaveLength(DEFAULT_PROFILES.length);
@@ -88,7 +89,7 @@ describe("openDb seeding", () => {
 
   test("boots an old database with printers but no profiles without seeding", () => {
     const path = freshPath();
-    const db = openDb(path);
+    const db = openDb(path, DEMO);
     for (const p of dbListProfiles(db)) dbDeleteProfile(db, p.id);
     db.exec("DROP TABLE meta");
 
@@ -131,10 +132,10 @@ openDb(${JSON.stringify(path)});`;
 describe("openDb's shared handle", () => {
   test("is opened again when someone closed it, instead of being handed out closed", () => {
     const path = freshPath();
-    const first = openDb(path);
-    expect(openDb(path)).toBe(first);
+    const first = openDb(path, DEMO);
+    expect(openDb(path, DEMO)).toBe(first);
     first.close();
-    const again = openDb(path);
+    const again = openDb(path, DEMO);
     expect(again).not.toBe(first);
     expect(dbListPrinters(again)).toHaveLength(DEFAULT_PRINTERS.length);
   });
