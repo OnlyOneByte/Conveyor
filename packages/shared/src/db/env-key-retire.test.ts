@@ -34,6 +34,13 @@ test("saves the env key once on each Moonraker printer that has no key of its ow
   expect(secretsOf(db, "elegoo")).toBeUndefined();
 });
 
+test("leaves a printer with a legacy moonrakerApiKey on its own key", () => {
+  db = openDb(":memory:", {});
+  dbUpsertPrinter(db, printer("legacy", "moonraker", { moonrakerApiKey: "own" }));
+  expect(retireEnvMoonrakerKey(db, "env")).not.toContain("legacy");
+  expect(secretsOf(db, "legacy")).toEqual({ moonrakerApiKey: "own" });
+});
+
 test("never gives the env key to a printer added after it was retired", () => {
   db = openDb(":memory:", {});
   expect(retireEnvMoonrakerKey(db, "env-key")).not.toBeNull();

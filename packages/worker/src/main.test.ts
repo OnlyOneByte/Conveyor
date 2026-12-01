@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { dbGetPrinterSecrets, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
 import { killGroup } from "@conveyor/shared/node";
 import { enqueueJob } from "@conveyor/shared/queue";
+import { logger } from "./logger";
 import { startWorker } from "./main";
 import { SLOT_WAIT_MESSAGE } from "./queue-deps";
 
@@ -80,6 +81,21 @@ describe("the worker entry point on the sqlite queue", () => {
       expect(dbGetPrinterSecrets(read, "new")).toEqual({ ok: true, value: undefined });
     } finally {
       read.close();
+    }
+  });
+
+  test("warns at a later start that MOONRAKER_API_KEY is no longer read", async () => {
+    dir = mkdtempSync(join(tmpdir(), "conveyor-worker-main-"));
+    const env = workerEnv({ WORKER_CONCURRENCY: "1", MOONRAKER_API_KEY: "env-key" });
+    await (await startWorker(env)).stop();
+    const warn = spyOn(logger, "warn");
+    try {
+      await (await startWorker(env)).stop();
+      expect(warn.mock.calls.map(([line]) => String(line))).toContain(
+        "MOONRAKER_API_KEY is no longer read; save the key on each Moonraker printer in Settings instead",
+      );
+    } finally {
+      warn.mockRestore();
     }
   });
 

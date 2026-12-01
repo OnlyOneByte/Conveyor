@@ -517,7 +517,7 @@ The Redis volume, `conveyor_redis_data`, is no longer used. Keep it until you're
 
 The worker used to send `MOONRAKER_API_KEY` with status and cancel requests to any Moonraker printer that had no key of its own saved, whatever its address. Anyone with the password could point such a printer at a host they control and collect the key. Now a printer's own saved key is the only one sent, and it follows the printer only while its address and software stay the same.
 
-Nothing to do before upgrading. On its first start of this release, the worker saves `MOONRAKER_API_KEY`, encrypted, as the API key of each Moonraker printer that has none, and logs which printers it saved it on. It then never reads the variable again, so remove it from `.env`. A printer you add later needs its key saved in Settings. If the variable was unset at that first start, nothing is saved, and setting it later only logs a warning.
+Before upgrading, check each Moonraker printer's address in **Settings**: the key is saved on every key-less Moonraker printer as it stands at that first start, so a printer pointed at a host you don't recognise would get it. On its first start of this release, the worker saves `MOONRAKER_API_KEY`, encrypted, as the API key of each Moonraker printer that has none, and logs which printers it saved it on. It then never reads the variable again, so remove it from `.env`. A printer you add later needs its key saved in Settings. If the variable was unset at that first start, nothing is saved, and setting it later only logs a warning.
 
 ## Upgrading to a release with the Host allowlist
 

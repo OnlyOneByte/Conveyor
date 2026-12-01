@@ -5,7 +5,7 @@
 ### MOONRAKER_API_KEY is retired (#860)
 
 - **What changes:** the worker no longer sends `MOONRAKER_API_KEY` to Moonraker printers that have no key of their own, so a printer pointed at a new host can't collect it.
-- **Upgrading:** nothing to do first. On its first start, the worker saves the key, encrypted, on each Moonraker printer without one, then stops reading it; remove it from `.env`. Save the key on printers you add later in Settings. Details in [docs/self-hosting.md](docs/self-hosting.md#upgrading-to-the-release-that-retires-moonraker_api_key).
+- **Upgrading:** first check each Moonraker printer's address in Settings, since the key is saved on every key-less one as it stands. On its first start, the worker saves the key, encrypted, on each Moonraker printer without one, then stops reading it; remove it from `.env`. Save the key on printers you add later in Settings. Details in [docs/self-hosting.md](docs/self-hosting.md#upgrading-to-the-release-that-retires-moonraker_api_key).
 
 ### The SQLite job queue is the default (#19)
 
