@@ -19,13 +19,14 @@ const TRIVY =
 const IMAGE = "example.test/image-under-scan:1";
 const dirs = tempDirs("conveyor-scan-image-");
 
-type Fails = "nothing" | "scan" | "db";
+type Fails = "nothing" | "scan" | "db" | "sarif";
 
 const FAKE_DOCKER = `#!/usr/bin/env bash
 { printf '%s\\037' "$@"; printf '\\n'; } >> "$FAKE_CALLS"
 case "$FAKE_FAILS:$*" in
   db:*--download-db-only*) exit 1 ;;
-  scan:*--exit-code*) exit 1 ;;
+  scan:*"--exit-code 1"*) exit 1 ;;
+  sarif:*"--format sarif"*) exit 1 ;;
 esac
 `;
 
@@ -67,7 +68,7 @@ async function runWithFakeDocker({
 }
 
 describe("scan-image.sh passes only a clean scan", () => {
-  test("a clean scan exits 0 after exactly these three docker runs, argument for argument", async () => {
+  test("a clean scan exits 0 after exactly these four docker runs, argument for argument", async () => {
     const { dir, code, argv } = await runWithFakeDocker({});
     const run = [
       "run",
@@ -104,6 +105,23 @@ describe("scan-image.sh passes only a clean scan", () => {
         "table",
         IMAGE,
       ],
+      [
+        ...run,
+        "--skip-db-update",
+        "--skip-java-db-update",
+        "--scanners",
+        "vuln",
+        "--ignore-unfixed",
+        "--severity",
+        "CRITICAL,HIGH",
+        "--ignorefile",
+        "/allowlist.yaml",
+        "--exit-code",
+        "0",
+        "--format",
+        "sarif",
+        IMAGE,
+      ],
     ]);
   });
 
@@ -124,8 +142,15 @@ describe("scan-image.sh fails closed", () => {
   test("a scan that finds something exits non-zero and names the allowlist", async () => {
     const { code, calls, stderr } = await runWithFakeDocker({ fails: "scan" });
     expect(code).not.toBe(0);
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
     expect(stderr).toContain("doesn't accept");
+  });
+
+  test("a SARIF report Trivy couldn't write exits non-zero after a clean scan", async () => {
+    const { code, calls, stderr } = await runWithFakeDocker({ fails: "sarif" });
+    expect(code).not.toBe(0);
+    expect(calls).toHaveLength(4);
+    expect(stderr).toContain("couldn't write the SARIF report");
   });
 
   test("a database download that keeps failing exits non-zero after three tries, without scanning", async () => {

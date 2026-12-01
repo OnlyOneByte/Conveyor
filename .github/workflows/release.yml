@@ -21,6 +21,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      security-events: write
     strategy:
       fail-fast: false
       matrix:
@@ -92,9 +93,17 @@ jobs:
         if: always()
         with:
           name: image-scan-${{ matrix.service }}-${{ matrix.platform.arch }}
-          path: image-scan.txt
+          path: |
+            image-scan.txt
+            image-scan.sarif
           if-no-files-found: warn
           retention-days: 14
+      - name: Upload the image scan to code scanning
+        if: always() && hashFiles('image-scan.sarif') != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'))
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
+        with:
+          sarif_file: image-scan.sarif
+          category: release-image-${{ matrix.service }}-${{ matrix.platform.arch }}
 
       - name: Export digest
         run: |
