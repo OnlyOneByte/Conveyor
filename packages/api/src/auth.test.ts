@@ -1,20 +1,9 @@
 import { afterAll, describe, expect, setSystemTime, test } from "bun:test";
 import { createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import Fastify from "fastify";
+import { useAuthTestEnv } from "../test/helpers/auth-env.ts";
 
-const dir = mkdtempSync(join(tmpdir(), "conveyor-api-auth-"));
-const keys = ["CONVEYOR_AUTH", "CONVEYOR_PASSWORD", "CONVEYOR_AUTH_SECRET", "DB_PATH", "DATA_DIR"];
-const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-Object.assign(process.env, {
-  CONVEYOR_AUTH: "enabled",
-  CONVEYOR_PASSWORD: "auth-unit-test-password",
-  CONVEYOR_AUTH_SECRET: "auth-unit-test-secret-auth-unit-test-secret",
-  DB_PATH: join(dir, "conveyor.db"),
-  DATA_DIR: dir,
-});
+const env = useAuthTestEnv("conveyor-api-auth-");
 const auth = await import("./auth");
 const { PUBLIC_ROUTE, registerAuthGuard, registerAuthRoutes } = await import("./routes/auth");
 const { openDb } = await import("@conveyor/shared/db");
@@ -27,11 +16,7 @@ const payloadOf = (token: string) =>
 
 afterAll(() => {
   setSystemTime();
-  for (const [key, value] of Object.entries(previous)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-  rmSync(dir, { recursive: true, force: true });
+  env.restore();
 });
 
 describe("session tokens", () => {
@@ -86,13 +71,14 @@ describe("passwords and cookies", () => {
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Strict");
     expect(cookie).toContain("Secure");
-    expect(auth.readSessionCookie(`a=1; ${cookie.split(";")[0]}; b=2`)).toBe("tok.sig");
-    expect(auth.readSessionCookie(undefined)).toBeUndefined();
+    expect(auth.sessionCookies(`a=1; ${cookie.split(";")[0]}; b=2`)).toEqual(["tok.sig"]);
+    expect(auth.sessionCookies(undefined)).toEqual([]);
     expect(auth.clearCookie()).toContain("Max-Age=0");
   });
 
   test("a cookie header without the session cookie reads as no session", () => {
-    expect(auth.readSessionCookie("a=1; conveyor_session_x=tok.sig; b=2")).toBeUndefined();
+    expect(auth.sessionCookies("a=1; conveyor_session_x=tok.sig; b=2")).toEqual([]);
+    expect(auth.sessionToken("a=1; conveyor_session_x=tok.sig; b=2")).toBeUndefined();
   });
 });
 

@@ -66,7 +66,7 @@ The API then starts with no login and prints a warning at every boot. Anyone who
 
 ### Failed logins and the client address
 
-After 5 wrong passwords from one client within a minute, the login answers `429 Too Many Requests` until that minute has passed, even for the right password. A successful login clears the count. An IPv6 client counts as its whole /64, since one host usually controls one.
+After 5 wrong passwords from one client within a minute, the login answers `429 Too Many Requests` until that minute has passed, even for the right password. A successful login clears the count. Each IPv6 address counts on its own, as an IPv4 one does: on a home LAN every device shares one /64, so a guest's wrong passwords must not lock out your laptop. A guesser rotating through addresses is still held by the overall limit below.
 
 There is also an overall limit: after 100 wrong passwords within a minute from all clients together, every login answers `429` until that minute has passed. That stops a guesser spread over many addresses, such as the many /64s of one IPv6 /48. The trade-off: anyone who can reach the login can spend those 100 failures on purpose, and while the limit lasts nobody can sign in, you included, for up to a minute at a time. Anyone already signed in keeps working, so keep a signed-in browser if the API is reachable from places you don't trust.
 

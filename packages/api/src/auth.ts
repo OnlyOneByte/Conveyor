@@ -100,9 +100,45 @@ export function verifyToken(token: string | undefined): boolean {
   return version !== null && constantTimeEqual(version, PASSWORD_VERSION);
 }
 
+type SessionEnd = () => void;
+
+const MAX_TIMER_MS = 2 ** 31 - 1;
+const sessionEnds = new Map<string, Set<SessionEnd>>();
+
 export function revokeToken(token: string | undefined): void {
   const payload = signedPayload(token);
-  if (payload) dbDeleteSession(openDb(), payload.sid);
+  if (!payload) return;
+  dbDeleteSession(openDb(), payload.sid);
+  for (const end of [...(sessionEnds.get(payload.sid) ?? [])]) end();
+}
+
+export function untilSessionEnds(token: string, onEnd: () => void): () => void {
+  const payload = signedPayload(token);
+  if (!payload || !verifyToken(token)) {
+    onEnd();
+    return () => {};
+  }
+  const { sid, exp } = payload;
+  const ends = sessionEnds.get(sid) ?? new Set<SessionEnd>();
+  sessionEnds.set(sid, ends);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    clearTimeout(timer);
+    ends.delete(end);
+    if (ends.size === 0) sessionEnds.delete(sid);
+  };
+  const end = () => {
+    stop();
+    onEnd();
+  };
+  const wait = () => {
+    const left = exp - Date.now();
+    if (left < 0) return end();
+    timer = setTimeout(wait, Math.min(left + 1, MAX_TIMER_MS));
+  };
+  ends.add(end);
+  wait();
+  return stop;
 }
 
 export function sessionCookie(token: string): string {
@@ -123,11 +159,14 @@ export function clearCookie(): string {
   return attrs.join("; ");
 }
 
-export function readSessionCookie(cookieHeader: string | undefined): string | undefined {
-  if (!cookieHeader) return undefined;
-  for (const part of cookieHeader.split(";")) {
+export function sessionCookies(cookieHeader: string | undefined): string[] {
+  if (!cookieHeader) return [];
+  return cookieHeader.split(";").flatMap((part) => {
     const [k, ...v] = part.trim().split("=");
-    if (k === COOKIE_NAME) return v.join("=");
-  }
-  return undefined;
+    return k === COOKIE_NAME ? [v.join("=")] : [];
+  });
+}
+
+export function sessionToken(cookieHeader: string | undefined): string | undefined {
+  return sessionCookies(cookieHeader).find(verifyToken);
 }

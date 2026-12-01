@@ -30,11 +30,13 @@ describe("clientKey", () => {
     expect(clientKey("::ffff:203.0.113.7")).toBe("203.0.113.7");
   });
 
-  test("keys IPv6 by its /64, however it is written", () => {
-    expect(clientKey("2001:db8:1:2::1")).toBe("2001:db8:1:2::/64");
-    expect(clientKey("2001:0DB8:0001:0002:ffff:0:0:abcd")).toBe("2001:db8:1:2::/64");
-    expect(clientKey("2001:db8::1")).toBe("2001:db8:0:0::/64");
-    expect(clientKey("::1")).toBe("0:0:0:0::/64");
-    expect(clientKey("2001:db8:1:3::1")).not.toBe(clientKey("2001:db8:1:2::1"));
+  test("keys IPv6 by its whole address, however it is written", () => {
+    expect(clientKey("2001:db8:1:2::1")).toBe("2001:db8:1:2:0:0:0:1");
+    expect(clientKey("2001:0DB8:0001:0002:ffff:0:0:abcd")).toBe("2001:db8:1:2:ffff:0:0:abcd");
+    expect(clientKey("2001:db8::1")).toBe("2001:db8:0:0:0:0:0:1");
+    expect(clientKey("::1")).toBe("0:0:0:0:0:0:0:1");
+    expect(clientKey("fe80::1%eth0")).toBe("fe80:0:0:0:0:0:0:1");
+    expect(clientKey("64:ff9b::192.0.2.33")).toBe("64:ff9b:0:0:0:0:c000:221");
+    expect(clientKey("2001:db8:1:2::2")).not.toBe(clientKey("2001:db8:1:2::1"));
   });
 });

@@ -67,6 +67,17 @@ describe("sessions", () => {
     expect(await status(base, cookie)).toBe(200);
   });
 
+  test("a planted duplicate session cookie neither logs the user out nor survives logout", async () => {
+    const base = await boot(PASSWORD);
+    const cookie = await login(base, PASSWORD);
+    const planted = "conveyor_session=planted.x";
+    expect([await status(base, `${planted}; ${cookie}`), await status(base, cookie)]).toEqual([
+      200, 200,
+    ]);
+    expect((await logout(base, `${planted}; ${cookie}`)).status).toBe(200);
+    expect(await status(base, cookie)).toBe(401);
+  });
+
   test("API responses carry the security headers", async () => {
     const base = await boot(PASSWORD);
     const res = await fetch(`${base}/health`);
