@@ -34,6 +34,7 @@ if (!url && process.env.CI)
 
 describe.skipIf(!url)("GET /jobs/active on Redis", () => {
   let redis: Redis;
+  let routeRedis: Redis;
   let base = "";
   let closeQueue = async () => {};
   let queue: typeof import("../queue.js");
@@ -57,9 +58,11 @@ describe.skipIf(!url)("GET /jobs/active on Redis", () => {
     redis = new Redis(url ?? "");
     const { registerJobRoutes } = await import("./jobs.js");
     queue = await import("../queue.js");
-    if (queue.redis.status === "end") await queue.redis.connect();
-    if (queue.connection.status === "end") await queue.connection.connect();
+    const { untilReady } = await import("../queue-reach.js");
+    routeRedis = new Redis(url ?? "", queue.FAIL_FAST);
+    await untilReady(routeRedis, 5000);
     closeQueue = async () => {
+      routeRedis.disconnect();
       await queue.jobQueue.close();
       queue.redis.disconnect();
       queue.connection.disconnect();
@@ -72,7 +75,7 @@ describe.skipIf(!url)("GET /jobs/active on Redis", () => {
       reads.push(id);
       return jobs.getJob(id);
     };
-    await registerJobRoutes(app, { getJob });
+    await registerJobRoutes(app, { getJob }, routeRedis);
     base = await app.listen({ host: "127.0.0.1", port: 0 });
   });
 
@@ -110,7 +113,7 @@ describe.skipIf(!url)("GET /jobs/active on Redis", () => {
       printerId: "klipper-garage",
       profileId: "orca/klipper-pla-0.2",
     };
-    const job = await queue.jobQueue.add("job", request, { jobId: ids.fresh });
+    const job = await jobs.add("job", request, { jobId: ids.fresh });
     try {
       await publishStatus(redis, { jobId: ids.fresh, state: "slicing", at: 40 });
       await publishStatus(redis, { jobId: ids.old, state: "printing", at: 30 });
@@ -221,3 +224,22 @@ describe.skipIf(!url)("GET /jobs/active on Redis", () => {
 });
 
 dropsItsRedisKeys();
+
+describe.skipIf(!url)("a job route whose Redis client is closed", () => {
+  test("answers a plain 503, without the client's error text", async () => {
+    const { registerJobRoutes } = await import("./jobs.js");
+    const { FAIL_FAST } = await import("../queue.js");
+    const { registerErrorReplies } = await import("../error-replies.js");
+    const closed = new Redis(url ?? "", { ...FAIL_FAST, lazyConnect: true });
+    const app = Fastify();
+    registerErrorReplies(app);
+    await registerJobRoutes(app, { getJob: async () => undefined }, closed);
+    try {
+      const res = await app.inject({ method: "GET", url: `/jobs/${randomUUID()}` });
+      expect([res.statusCode, res.json()]).toEqual([503, { error: "queue unavailable" }]);
+    } finally {
+      await app.close();
+      closed.disconnect();
+    }
+  });
+});
