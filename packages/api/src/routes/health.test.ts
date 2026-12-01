@@ -4,21 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbWriteWorkerHeartbeat, openDb } from "@conveyor/shared/db";
 import Fastify from "fastify";
-import { PROBE_LEFTOVER_MS, redisPing, registerHealthRoutes, uploadsWritable } from "./health.js";
-
-test("the SQLite queue has no Redis to ping", () => {
-  expect(redisPing("sqlite")).toBeUndefined();
-});
-
-test("with the Redis queue the report pings the queue's Redis, within its deadline", async () => {
-  const answering = async () => ({ redis: { ping: async () => "PONG" }, QUEUE_DEADLINE_MS: 50 });
-  expect(await redisPing("redis", answering)?.()).toBe("PONG");
-  const silent = async () => ({
-    redis: { ping: () => new Promise<never>(() => {}) },
-    QUEUE_DEADLINE_MS: 20,
-  });
-  await expect(redisPing("redis", silent)?.()).rejects.toThrow("queue gave no answer within 20 ms");
-});
+import { PROBE_LEFTOVER_MS, registerHealthRoutes, uploadsWritable } from "./health.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-health-route-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -26,27 +12,26 @@ const db = () => openDb(join(dir, "conveyor.db"));
 
 const uploads = join(dir, "uploads");
 
-const deep = async (redis?: () => Promise<unknown>, uploadsDir = uploads) => {
+const deep = async (uploadsDir = uploads) => {
   const app = Fastify();
-  registerHealthRoutes(app, redis, db, uploadsDir);
+  registerHealthRoutes(app, db, uploadsDir);
   const res = await app.inject({ method: "GET", url: "/health/deep" });
   await app.close();
   return { status: res.statusCode, body: res.json() };
 };
 
-test("fresh workers with engines read ok, with redis when the queue uses it", async () => {
+test("fresh workers with engines read ok", async () => {
   for (const id of ["w1", "w2"])
     dbWriteWorkerHeartbeat(db(), id, {
       at: Date.now(),
       engines: { openscad: "ok", orca: "ok", prusa: "missing" },
     });
-  const res = await deep(async () => "PONG");
+  const res = await deep();
   expect(res.status).toBe(200);
   expect(res.body).toMatchObject({
     status: "ok",
     says: "Conveyor is ready to print.",
     db: { state: "ok" },
-    redis: { state: "ok" },
     uploads: { state: "ok" },
   });
   expect(res.body.workers.map((worker: { id: string }) => worker.id)).toEqual(["w1", "w2"]);
@@ -56,7 +41,7 @@ test("fresh workers with engines read ok, with redis when the queue uses it", as
 test("an uploads folder the api can't write to reads as degraded, not ok", async () => {
   const blocked = join(dir, "not-a-folder");
   writeFileSync(blocked, "");
-  const res = await deep(undefined, join(blocked, "uploads"));
+  const res = await deep(join(blocked, "uploads"));
   expect(res.status).toBe(200);
   expect(res.body).toMatchObject({ status: "degraded", uploads: { state: "down" } });
 });
@@ -94,18 +79,10 @@ test("a probe a crash left behind is removed once over a minute old; nothing els
   expect(readdirSync(folder).sort()).toEqual(kept.sort());
 });
 
-test("redis that doesn't answer makes the report down with a 503", async () => {
-  const res = await deep(() => Promise.reject(new Error("redis://:hunter2@redis:6379 refused")));
-  expect(res.status).toBe(503);
-  expect(res.body).toMatchObject({ status: "down", redis: { state: "down" } });
-  expect(JSON.stringify(res.body)).not.toContain("hunter2");
-});
-
 test("a database that can't be opened makes the report down", async () => {
   const app = Fastify();
   registerHealthRoutes(
     app,
-    undefined,
     () => {
       throw new Error("unable to open database file");
     },

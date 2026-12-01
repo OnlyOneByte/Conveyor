@@ -19,8 +19,8 @@ severity for that case. Rules move from [review] to [CI] as the guard grows; tre
 
 ```
 packages/shared/        domain types, zod schemas, SQLite access (bun:sqlite)
-packages/api/           Fastify REST + WebSocket front door, enqueues jobs
-packages/worker/        job worker (the SQLite queue by default, or BullMQ with CONVEYOR_QUEUE=redis), drives generate → slice → transport
+packages/api/           Fastify REST + WebSocket front door, inserts queued jobs rows
+packages/worker/        job worker on the SQLite queue, drives generate → slice → transport; moves an old Redis queue to SQLite once
 packages/web/           SvelteKit PWA (Belt UI rewrite in progress, see Stack)
 plugins/<kind>/<name>/  generators | slicers | transports
 plugins/registry/builtin/  buildRegistry(): the built-in plugin set the worker loads

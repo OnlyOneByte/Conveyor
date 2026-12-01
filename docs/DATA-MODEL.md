@@ -1,26 +1,28 @@
 # Conveyor — Data Model & Storage
 
-What Conveyor persists, where, and why. Two stores with a clean split of duties.
+What Conveyor persists, where, and why.
 
 ## Storage choice
 
 | Store | Holds | Why |
 |---|---|---|
-| **SQLite** (file on the `/data` volume) | Durable config + job history: `printers`, `profiles`, `jobs`, plus `job_events`, `sessions` and `meta` | Self-hosted single-node app; a file DB needs no extra service, backs up by copying one file, and is plenty fast for this scale. |
-| **Redis** (opt-in queue, `CONVEYOR_QUEUE=redis`) | Live job state + status pub/sub (BullMQ queue, `job:<id>` snapshot, `job:<id>:status` channel) | Ephemeral, high-churn, fan-out to many WS clients. Runs only in Redis mode; the default SQLite mode doesn't start it. |
+| **SQLite** (file on the `/data` volume) | Durable config, the job queue and job history: `printers`, `profiles`, `jobs`, plus `job_events`, `sessions` and `meta` | Self-hosted single-node app; a file DB needs no extra service, backs up by copying one file, and is plenty fast for this scale. |
 | **Filesystem** (`/data/<jobId>/`) | Artifacts: `model.stl`, `model.gcode`, `engine.log` | Large binaries don't belong in a DB; stages pass `{path}` handles (ADR 0001). |
 | **`/profiles/*`** (read-only mount) | Bundled slicer profile **defaults** (Orca machine/filament/process JSON, PrusaSlicer `.ini`) | Curated by the operator, version-controlled outside the app, mounted read-only. These are the *defaults* and the reset target; a user's edits live in SQLite (below), never on this mount. |
 
-**Rule of thumb, Redis mode:** Redis is the *live* truth for an in-flight job; SQLite is
-the *durable* truth for config and finished jobs. On a terminal state the final `Job` row is written to SQLite
-before the terminal status is published: by the worker for a job it ran, and by the api's queued cancel, the
-worker's hold-wait cancel or the reaper for a job no worker is running. Those three write only when the job has no
-settled row yet and publish only if their own write took effect, so the history row decides how a job ended; the Redis `job:<id>` snapshot and `job:<id>:seq` counter expire 7 days after the job settles
-(`JOB_KEY_TTL_SECONDS`), and a live job's never do.
+**SQLite is the only job queue.** The `jobs` row is inserted at enqueue and is the one truth for queue state,
+live status and history; live events go to `job_events`. See [design/sqlite-queue.md](design/sqlite-queue.md).
 
-**SQLite mode** (the default, `CONVEYOR_QUEUE=sqlite`): the `jobs` row is inserted at
-enqueue and is the one truth for queue state, live status and history; live events go to `job_events`.
-See [design/sqlite-queue.md](design/sqlite-queue.md).
+**Moving off the retired Redis queue.** An install upgraded from a release that ran the Redis queue has its
+queue moved to SQLite once, by the worker on its first start (`packages/worker/src/redis-import.ts`), before it
+claims anything. It reads Redis read-only through `REDIS_URL` and writes everything in one SQLite transaction,
+oldest job first, skipping an id that already has a `jobs` row: a waiting, prioritized, paused or delayed job
+becomes a `queued` row with its own `created_at`, one with its cancel key set becomes `canceled`, and a job a
+worker was running becomes `failed` with a "check the printer" reason, holding its printer when it had reached
+`transferring` or `printing`. It then records `meta.redis_imported_at` and `meta.queue_mode = sqlite`, and never
+reads Redis again. If the install ran Redis and Redis can't be read, the worker refuses to start and moves
+nothing. The steps are in
+[self-hosting.md](self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue).
 
 ## Entities
 
@@ -103,7 +105,7 @@ A physical device addressable by a transport. **Secrets live here and never leav
 | `secrets_json` | text null | API keys/tokens as an AES-256-GCM envelope, `v1:<iv>:<tag>:<ciphertext>` (base64 parts); decrypted by the worker before a transport call and by a printer upsert that merges secrets |
 | `allowed_generators_json` | text null | JSON array of generator ids this printer accepts. **NULL = unrestricted**, `[]` = accepts nothing |
 | `created_at` | integer | epoch ms |
-| `hold_job_id`, `hold_reason`, `hold_at` | text / text / integer, null | A [printer hold](design/sqlite-queue.md#printer-holds) after an outcome Conveyor cannot know, in both queue modes. Both modes: a print start with no answer (`PrintMayHaveStartedError`). SQLite mode also: a job settled inside the upload window, a reaped job whose submit outcome is unknown, a resume that cannot reconnect, and a cancel whose stop was not confirmed |
+| `hold_job_id`, `hold_reason`, `hold_at` | text / text / integer, null | A [printer hold](design/sqlite-queue.md#printer-holds) after an outcome Conveyor cannot know: a print start with no answer (`PrintMayHaveStartedError`), a job settled inside the upload window, a reaped job whose submit outcome is unknown, a resume that cannot reconnect, a cancel whose stop was not confirmed, and a job the Redis import found sending to or printing on the printer |
 | `last_seen_at`, `last_checked_at` | integer null | epoch ms the printer last answered, and the last time anything tried it. Returned as `lastSeenAt` and `lastCheckedAt`, absent until the first check. Written by `dbRecordPrinterCheck`, which never moves either time back |
 
 > `allowed_generators_json` is returned to clients (it is policy, not a secret), so a
@@ -144,18 +146,18 @@ A physical device addressable by a transport. **Secrets live here and never leav
 > tab submits `passthrough`, so an allowlist can restrict uploads too.
 
 ### job
-A pipeline run. In Redis mode this is the settled record, written once at the end. In SQLite mode the
-row is inserted at enqueue and carries the job through its whole life.
+A pipeline run. The row is inserted at enqueue and carries the job through its whole life. Rows written
+before the SQLite queue (by the retired Redis queue) were written once, when the job settled.
 
 | column | type | notes |
 |---|---|---|
-| `id` | text PK | uuid (matches BullMQ job id + `/data/<id>/`) |
+| `id` | text PK | uuid (matches `/data/<id>/`; a job moved from the Redis queue keeps its BullMQ id) |
 | `generator_id` | text | `"gridfinity"` |
 | `params_json` | text | validated generator params (the user's config) |
 | `printer_id` | text null | printer used → its transport. Null/`""` when unrecoverable (see migration note) |
 | `profile_id` | text null | profile used → its slicer + g-code flavour |
-| `state` | text | a `JobState`. Redis mode writes only terminal ones: `done` \| `failed` \| `canceled`. SQLite mode also stores `queued` through `printing` |
-| `stage` | text null | the stage the job ended in. Redis mode: set for `failed`, and for `canceled` once the job had started; null for `done`, for a job canceled while queued (`queuedCancelRecord`) and for one reaped before any stage. SQLite mode: the live stage, kept when the job settles |
+| `state` | text | a `JobState`: `queued` through `printing` while the job is live, then `done` \| `failed` \| `canceled` |
+| `stage` | text null | the live stage, kept when the job settles. Rows from the Redis queue have it set for `failed`, and for `canceled` once the job had started; null for `done`, for a job canceled while queued (`queuedCancelRecord`) and for one reaped before any stage |
 | `error_json` | text null | `{ stage, reason }` on failure |
 | `model_path` | text null | `/data/<id>/model.stl` |
 | `gcode_path` | text null | `/data/<id>/model.gcode` |
@@ -163,20 +165,20 @@ row is inserted at enqueue and carries the job through its whole life.
 | `filament_json` | text null | the slicer's filament estimate, `{ grams?, metres? }` (`FilamentUse`); NULL when the G-code does not say. Returned as `filament` by `GET /jobs-history` and `GET /jobs-history/:id`; a value that does not parse reads as absent |
 | `notes` | text null | non-fatal notes from the run, such as a work file that could not be removed |
 | `dismissed_at` | integer null | epoch ms a failed job was dismissed from the Needs-you list (`POST /jobs/:id/dismiss`); the first dismissal is kept |
-| `retried_by` | text null | id of the job submitted with `retryOf` naming this failed job; claimed just before the retry is queued (at most once), so the failure leaves the Needs-you list. On SQLite the claim and the enqueue share one transaction; on Redis the worker's reaper clears a claim whose retry was never queued, or whose retry died unrecorded |
+| `retried_by` | text null | id of the job submitted with `retryOf` naming this failed job; claimed just before the retry is queued (at most once), so the failure leaves the Needs-you list. The claim and the enqueue share one transaction |
 | `created_at` | integer | epoch ms |
 | `updated_at` | integer | epoch ms |
-| `progress`, `message` | real / text, null | SQLite mode: the live status |
-| `attempts`, `max_attempts`, `run_after` | integer | SQLite mode: retries and backoff |
-| `lease_owner`, `lease_token`, `lease_until` | text / integer / integer | SQLite mode: the fenced lease |
-| `cancel_requested_at` | integer null | SQLite mode: the cancel flag |
-| `submit_started_at`, `submitted_at`, `print_handle_json` | integer / integer / text, null | SQLite mode: the submit intent, the marker and the handle a resume reads |
+| `progress`, `message` | real / text, null | The live status |
+| `attempts`, `max_attempts`, `run_after` | integer | Retries and backoff |
+| `lease_owner`, `lease_token`, `lease_until` | text / integer / integer | The fenced lease |
+| `cancel_requested_at` | integer null | The cancel flag |
+| `submit_started_at`, `submitted_at`, `print_handle_json` | integer / integer / text, null | The submit intent, the marker and the handle a resume reads |
 
-The SQLite-mode columns, their defaults and the `job_events` table are explained in the queue design's
+The queue columns, their defaults and the `job_events` table are explained in the queue design's
 [Schema](design/sqlite-queue.md#schema). On a database from before the queue they keep their defaults, so old
 rows stay inert history.
 
-### job_events (SQLite mode)
+### job_events
 
 | column | type | notes |
 |---|---|---|
@@ -187,9 +189,8 @@ rows stay inert history.
 
 A `printing` event can carry `print: { layer?, layers?, secondsLeft? }` (`PrintProgress` in
 `packages/shared/src/events.ts`): the current layer, the layer count and the printer's seconds left, each
-only when the printer reports it. It lives only in the event: the `jobs` row has no column for it, so in
-SQLite mode `GET /jobs/:id` leaves it out and a client gets it from the next tailed event. In Redis mode the
-`job:<id>` snapshot is the whole last event and keeps it.
+only when the printer reports it. It lives only in the event: the `jobs` row has no column for it, so
+`GET /jobs/:id` leaves it out and a client gets it from the next tailed event.
 
 ### sessions
 
@@ -212,26 +213,14 @@ jobs (history pages, and counts over a time window; `dbListJobs`, and `dbCountJo
 
 ## Lifecycle ↔ storage
 
-| Moment | Redis | SQLite | FS |
-|---|---|---|---|
-| submit | enqueue (no snapshot until the worker publishes `generating`, or `queued` with a waiting message while its printer is held or busy with another job's print) | — | — |
-| generating/slicing/transferring/printing | snapshot + publish each transition | — | mkdir `/data/<id>` when the worker picks the job up; write `model.stl`, `model.gcode`, `engine.log` |
-| terminal (done/failed/canceled) | final snapshot (expires in 7 days) | **insert/append `jobs` row** | failed: everything but `engine.log` removed at settle; canceled: folder removed at settle; done and failed: what is left stays until the retention reaper removes the folder |
-| operator edits printer/profile | — | upsert | — |
+| Moment | SQLite | FS |
+|---|---|---|
+| submit | insert the `queued` `jobs` row and its first `job_events` row | — |
+| generating/slicing/transferring/printing | update the row and append a `job_events` row per transition | mkdir `/data/<id>` when the worker claims the job; write `model.stl`, `model.gcode`, `engine.log` |
+| terminal (done/failed/canceled) | settle the same row, lease cleared, plus a `job_events` row | failed: everything but `engine.log` removed at settle; canceled: folder removed at settle; done and failed: what is left stays until the retention reaper removes the folder |
+| operator edits printer/profile | upsert | — |
 
-In SQLite mode the Redis column is empty: submit inserts the `jobs` row, every transition updates it and
-appends a `job_events` row, and the terminal write settles the same row. A worker prunes `job_events` of jobs
-settled more than 7 days ago; the `jobs` row stays.
-
-## Redis keys (Redis mode; in `shared/src/events.ts` and `shared/src/status.ts`)
-
-- `conveyor-jobs` — BullMQ queue (BullMQ forbids `:` in a queue name)
-- `job:<id>` — latest `JobStatusEvent` snapshot (reconnect-safe `GET /jobs/:id`); expires 7 days after the job settles, so `GET /jobs/:id` answers `404` for an older job and the PWA reads `GET /jobs-history/:id`
-- `job:<id>:seq` — the job's event sequence counter; expires with the snapshot
-- `job:<id>:status` — pub/sub channel the API bridges to the WS
-- `job:<id>:control` — cancel signal, fast path (API → worker)
-- `jobs:active` — set of in-flight job ids. It is updated in the same Lua script (`PUBLISH_STATUS_SCRIPT`) as the snapshot, so the set and the snapshot always agree on whether a job is live.
-- `job:<id>:cancel` — durable cancel flag with a 7-day TTL, checked by the worker on start, between stages, right after `submit()`, after every status event and every 2 s while printing
+A worker prunes `job_events` of jobs settled more than 7 days ago; the `jobs` row stays.
 
 ## Secrets
 
@@ -268,10 +257,7 @@ both the database and the key.
 - Uploads: `/data/uploads/<uploadId>.stl` is removed by the same reaper once it is older than
   `CONVEYOR_RETENTION_DAYS` and no queued or running job names it.
 - `jobs` rows: keep indefinitely (small); they're the print history the PWA can list.
-- `job_events` (SQLite mode): pruned 7 days after the job settles (`EVENT_RETENTION_MS`).
-- Redis: `job:<id>` and `job:<id>:seq` expire 7 days after the job settles; `job:<id>:cancel` already had a
-  TTL. BullMQ keeps completed and failed jobs for 7 days, with no count cap
-  (`removeOnComplete`/`removeOnFail`, `JOB_REMOVAL`). SQLite is the durable record.
+- `job_events`: pruned 7 days after the job settles (`EVENT_RETENTION_MS`).
 
 ## Implementation status
 
@@ -325,26 +311,21 @@ Deleting a printer or profile is refused only while it is still needed:
 
 - `404` for an unknown id.
 - `409` while a **queued or running** job names it, because the worker would fail that job
-  with `unknown printer`. On the SQLite queue that is any `jobs` row not done, failed or
-  canceled; on the Redis queue, any BullMQ job that is waiting, active, delayed,
-  prioritized or waiting-children. BullMQ 6 has no separate paused state: a job in a paused
-  queue counts as waiting.
+  with `unknown printer`: any `jobs` row not done, failed or canceled.
 - `409` for a bundled profile (the seeded `DEFAULT_PROFILES`), whatever references it.
 
-The in-use check and the delete are not one atomic step. On the Redis queue the check is a
-snapshot of BullMQ (`getJobs`), so a job enqueued after the snapshot and before the row is
-deleted slips through. That is an accepted risk: such a job fails at its first step with
+The in-use check and the delete are not one atomic step: a job enqueued between the two
+statements slips through. That is an accepted risk: such a job fails at its first step with
 `unknown printer` (or the profile equivalent), which is the behaviour every job had before
-this check existed. On the SQLite queue the same window is the time between two statements
-in one process.
+this check existed.
 
 Finished jobs never block a delete. A finished job's `printer_id`/`profile_id` record what it
 printed with, which is history rather than a live reference: deleting a printer today must
 not rewrite what ran last week. The history shows an id that no longer resolves as-is, and an
 empty one as `—`, instead of hiding the row.
 
-Only settled jobs appear in `/jobs-history`, in both modes. In Redis mode those are the only rows; in
-SQLite mode a live job has a row from enqueue, but the list filters on `done`/`failed`/`canceled` and
+Only settled jobs appear in `/jobs-history`. A live job has a row from enqueue, but the list filters on
+`done`/`failed`/`canceled` and
 `/jobs-history/:id` answers 404 until it settles. That is why the Jobs page (`/jobs`) lists live jobs from
 `/jobs/active` in its On the belt group, above the settled ones, and shows each job once. `/jobs/<id>` reads that 404 as "not
 settled yet" and shows the live job from `/jobs/:id` and its socket instead, with place in line from

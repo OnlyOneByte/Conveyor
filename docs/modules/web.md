@@ -265,10 +265,10 @@ Preferences describe how this browser renders, not anything about the catalog, s
 
 ## lib/api.ts and /settings (fetching state)
 
-- **`fetchJobHistoryEntry`** doesn't use `getJson`, which throws the same error for every non-ok status. The job page has to tell "no job with this id" (a not-found page) apart from a server failure (shown as an error), so only `404` becomes `null` and anything else still throws. The page's `load` reads the history entry first and the live view only when that entry isn't settled. A job can finish between those two reads, so when the live view comes back settled, `load` reads the history entry once more. Every ending writes that row before its terminal status is announced, on both queues:
+- **`fetchJobHistoryEntry`** doesn't use `getJson`, which throws the same error for every non-ok status. The job page has to tell "no job with this id" (a not-found page) apart from a server failure (shown as an error), so only `404` becomes `null` and anything else still throws. The page's `load` reads the history entry first and the live view only when that entry isn't settled. A job can finish between those two reads, so when the live view comes back settled, `load` reads the history entry once more. Every ending writes that row before its terminal status is announced:
   - the worker's endings, through `recordThenPublish`;
-  - on Redis, a queued job canceled by the api or during the worker's hold wait (`settleQueuedCancel`), and an orphan the reaper records as failed. Each writes its row only if the job has no final row yet, and announces only if that write took effect;
-  - on SQLite, a queued cancel, which updates the row and appends its event in one transaction.
+  - a queued cancel, which updates the row and appends its event in one transaction;
+  - the endings of the worker's one-time move of a retired Redis queue (`redis-import.ts`), which writes each job's row and event in one transaction before the worker claims anything ([worker.md](worker.md#redis-importts)).
 
   So the page gets the settled job and its Print again or Retry, not a finished job with a Cancel button that never changes (#881).
 - **Deleting** a printer or profile surfaces the server's `error` message, so a refusal explains itself. A body that isn't JSON falls back to the method, path and status.

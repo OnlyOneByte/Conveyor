@@ -1,16 +1,12 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbUpsertPrinter, dbUpsertProfile, openDb } from "@conveyor/shared/db";
 import { enqueueJob } from "@conveyor/shared/queue";
-import { Job } from "bullmq";
 import Fastify from "fastify";
 import { afterClosing } from "../../test/helpers/close-app.ts";
-import { closeQueue } from "../../test/helpers/close-queue.ts";
-import { jobQueue } from "../queue.js";
 import { registerCatalogRoutes } from "./catalog";
-import { countLiveJobs } from "./jobs.js";
 import { countLiveJobs as countSqliteLiveJobs } from "./jobs-sqlite.js";
 
 const dir = mkdtempSync(join(tmpdir(), "conveyor-catalog-deletes-"));
@@ -48,15 +44,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  try {
-    await afterClosing(app, async () => {
-      if (previousDbPath === undefined) delete process.env.DB_PATH;
-      else process.env.DB_PATH = previousDbPath;
-      rmSync(dir, { recursive: true, force: true });
-    });
-  } finally {
-    await closeQueue(process.env.REDIS_URL);
-  }
+  await afterClosing(app, async () => {
+    if (previousDbPath === undefined) delete process.env.DB_PATH;
+    else process.env.DB_PATH = previousDbPath;
+    rmSync(dir, { recursive: true, force: true });
+  });
 });
 
 describe("DELETE /catalog/printers/:id", () => {
@@ -143,26 +135,4 @@ describe("DELETE /catalog/profiles/:id", () => {
       });
     },
   );
-});
-
-describe("countLiveJobs on the Redis queue", () => {
-  test("counts queued and running BullMQ jobs, and nothing that finished", async () => {
-    const byState: Record<string, Job[]> = {
-      waiting: [new Job(jobQueue, "job", request("p1", "orca/klipper-pla-0.2"), {}, "a")],
-      active: [new Job(jobQueue, "job", request("p1", "custom"), {}, "b")],
-      delayed: [new Job(jobQueue, "job", request("p2", "custom"), {}, "c")],
-      completed: [new Job(jobQueue, "job", request("p3", "custom"), {}, "d")],
-    };
-    const getJobs = spyOn(jobQueue, "getJobs").mockImplementation(async (types) =>
-      [types ?? []].flat().flatMap((type) => byState[type] ?? []),
-    );
-    try {
-      expect(await countLiveJobs("printerId", "p1")).toBe(2);
-      expect(await countLiveJobs("printerId", "p2")).toBe(1);
-      expect(await countLiveJobs("profileId", "custom")).toBe(2);
-      expect(await countLiveJobs("printerId", "p3")).toBe(0);
-    } finally {
-      getJobs.mockRestore();
-    }
-  });
 });

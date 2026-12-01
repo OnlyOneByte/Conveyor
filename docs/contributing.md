@@ -11,7 +11,7 @@ bun install
 ```
 
 Run the whole stack with `docker compose up --build`. To run without engines (no OpenSCAD or slicer), use
-stub mode. The default SQLite queue needs no Redis. Set the variables in
+stub mode. The job queue is SQLite, so nothing else needs to run. Set the variables in
 [self-hosting.md](self-hosting.md#local-development-without-docker) for both processes first (auth, an absolute
 `DATA_DIR` and `DB_PATH`, `CONVEYOR_PROFILES_ROOT`):
 
@@ -48,8 +48,8 @@ bun run check:comments
 bun run check:lines
 ```
 
-The Redis Lua-guard tests in `packages/worker/src/status.test.ts` run only when `REDIS_URL` is set, and CI
-fails without it. To match CI locally, start a Redis (`docker run --rm -p 6379:6379 redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483`) and
+The Redis migration tests in `packages/worker/src/redis-import.test.ts` run against a real Redis only when
+`REDIS_URL` is set, and CI fails without it. To match CI locally, start a Redis (`docker run --rm -p 6379:6379 redis:8-alpine@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483`) and
 export `REDIS_URL=redis://127.0.0.1:6379` before `bun run test:coverage`.
 
 The root test preload, `scripts/test-env.ts`, sets `CONVEYOR_SEED_DEMO_PRINTERS=1`, so every database a test opens
@@ -81,19 +81,12 @@ with `+`, `tmpdir()` or the joined path held in a const, `process.env.TMPDIR`, a
 the dir outside `TMPDIR`. Any use of a `mkdtemp`, `mkdtempSync`, `mkdtempDisposable` or `mkdtempDisposableSync`
 name other than a direct call fails too: an alias, `.call`, `promisify(...)`, a `require` destructure or a
 re-export. Two reviewed calls are the exceptions, listed with their reason in `REVIEWED`: `tempDirs`' own
-call, and the coverage sweep's probe, which has to sit inside the repository. A test file that writes
-to Redis calls `dropsItsRedisKeys()` as its last line: it notes the keys that exist before the file runs and
-deletes the ones the file added, after the file's own teardown. It deletes every key that appeared meanwhile,
-whoever wrote it, so the tests need a Redis of their own: never point `REDIS_URL` at one a running stack uses. A
-key written while the file's modules load, before its first hook (BullMQ writes `bull:<queue>:meta` when a queue
-is created), is already in that first snapshot, so the file removes it itself. Every api test file that loads
-`queue.js` at import calls `closeQueue(process.env.REDIS_URL)` (`packages/api/test/helpers/close-queue.ts`) in
-its `afterAll`: with a URL it reconnects the shared connection if an earlier file closed it, waits for it, and
-obliterates the job queue, and it always disconnects both clients. `check:test-leaks` sees only what is left at
-the end: three files flush a db of their own with `FLUSHDB` (`cancel-running-redis.test.ts` db 13,
-`held-job-visible-redis.test.ts` db 14, and `redis-restart-boot.test.ts` db 12 on a Redis it starts itself), which
-also hides any key an earlier file left in that db. A test that needs a db of its own takes one no other file uses:
-12, 13 and 14 are taken by those three files, and 15 by `test-leaks-redis.test.ts`'s own probe keys. To find those, run each file alone against an empty Redis. The
+call, and the coverage sweep's probe, which has to sit inside the repository. The migration tests are the only ones that write to Redis. `redis-import.test.ts` works in db 13, obliterates
+its BullMQ queue and deletes its snapshot and cancel keys after each test, and calls `dropsItsRedisKeys(url)` as
+its last line: it notes the keys that exist before the file runs and deletes the ones the file added, after the
+file's own teardown. It deletes every key that appeared meanwhile, whoever wrote it, so the tests need a Redis of
+their own: never point `REDIS_URL` at one a running stack uses. Db 15 is taken by `test-leaks-redis.test.ts`'s
+own probe keys. The
 check refuses to run without `TMPDIR`. To run it locally, `export TMPDIR="$(mktemp -d)"` before the tests and point
 `REDIS_URL` at a Redis of its own, since it reports every entry and every key it finds.
 
@@ -442,25 +435,20 @@ it goes to review:
    read-only root filesystem and only `/data` writable, as in production. A bare run as root would hide a new
    image that can't write the volume the old one left behind.
 
-   1. On `main` (the old tag), run the stack in Redis mode, then stop the worker so a job stays queued:
-      `export CONVEYOR_QUEUE=redis COMPOSE_PROFILES=redis` (keep both set for every step below), then
-      `docker compose up -d` and `docker compose stop worker`.
-   2. Seed a probe key and a queued job. Run `docker compose exec redis redis-cli SET conveyor:upgrade-probe 1`,
-      log in, submit a job with `POST /api/jobs`, and note its `jobId`.
+   1. On `main` (the old image), start only Redis: `docker compose --profile redis up -d redis`.
+   2. Seed a probe key: `docker compose exec redis redis-cli SET conveyor:upgrade-probe 1`.
    3. Flush and record: `docker compose exec redis redis-cli SAVE`, then
       `docker compose exec redis redis-cli DBSIZE`. Note the count.
-   4. `docker compose stop redis`, check out the PR branch (the new tag), then `docker compose up -d redis`
-      on the same `redis_data` volume.
-   5. It passes only when all four hold (each `redis-cli` through `docker compose exec redis`):
+   4. `docker compose stop redis`, check out the PR branch (the new image), then
+      `docker compose --profile redis up -d redis` on the same `redis_data` volume.
+   5. It passes only when all three hold (each `redis-cli` through `docker compose exec redis`):
       - `docker compose ps redis` shows `healthy`.
       - `redis-cli GET conveyor:upgrade-probe` returns `1`.
       - `redis-cli DBSIZE` matches the count from step 3.
-      - The queued job survived: `redis-cli EXISTS bull:conveyor-jobs:<jobId>` returns `1`, and
-        `redis-cli LPOS bull:conveyor-jobs:wait <jobId>` returns a number, not `(nil)`.
 
-   Check the job in Redis, not through `GET /api/jobs/active`. That route lists only jobs the worker has reported
-   on, so with the worker stopped it is empty on the old Redis too. Put the four results in the PR's How
-   verified section.
+   Put the three results in the PR's How verified section. Redis now runs only for the migration: the `test`
+   job's service for the migration tests, and the `redis` Compose service an upgrading install starts once so the
+   worker can move its old queue to SQLite. Both go with the migration (#894).
 
 Once anyone but Dependabot pushes to its branch, Dependabot stops rebasing that PR. From then on the builder
 keeps it current with `main` by merging `main` in. Commenting `@dependabot recreate` throws the pushed commits

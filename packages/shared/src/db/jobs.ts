@@ -53,47 +53,32 @@ export function queuedCancelRecord(id: string, request: JobRequest): SettledJob 
   };
 }
 
-export function dbRecordJob(db: Database, job: SettledJob, unlessSettled = false): boolean {
+export function dbRecordJob(db: Database, job: SettledJob): void {
   const now = Date.now();
-  const { changes } = db
-    .prepare(
-      `INSERT INTO jobs (id, generator_id, params_json, printer_id, profile_id, state, stage, error_json, model_path, gcode_path, timings_json, filament_json, notes, created_at, updated_at)
+  db.prepare(
+    `INSERT INTO jobs (id, generator_id, params_json, printer_id, profile_id, state, stage, error_json, model_path, gcode_path, timings_json, filament_json, notes, created_at, updated_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
      ON CONFLICT(id) DO UPDATE SET
        state=excluded.state, stage=excluded.stage, error_json=excluded.error_json,
        model_path=excluded.model_path, gcode_path=excluded.gcode_path,
-       timings_json=excluded.timings_json, filament_json=excluded.filament_json, notes=excluded.notes, updated_at=excluded.updated_at${
-         unlessSettled ? " WHERE jobs.state NOT IN ('done', 'failed', 'canceled')" : ""
-       }`,
-    )
-    .run(
-      job.id,
-      job.generatorId,
-      job.params !== undefined ? JSON.stringify(job.params) : null,
-      job.printerId,
-      job.profileId,
-      job.state,
-      job.stage ?? null,
-      job.error ? JSON.stringify(job.error) : null,
-      job.modelPath ?? null,
-      job.gcodePath ?? null,
-      job.timings?.length ? JSON.stringify(job.timings) : null,
-      job.filament ? JSON.stringify(job.filament) : null,
-      job.notes ?? null,
-      now,
-      now,
-    );
-  return changes > 0;
-}
-
-export async function settleQueuedCancel(
-  db: Database,
-  id: string,
-  request: JobRequest,
-  announce: () => Promise<unknown>,
-): Promise<boolean> {
-  if (!dbRecordJob(db, queuedCancelRecord(id, request), true)) return false;
-  return Boolean(await announce());
+       timings_json=excluded.timings_json, filament_json=excluded.filament_json, notes=excluded.notes, updated_at=excluded.updated_at`,
+  ).run(
+    job.id,
+    job.generatorId,
+    job.params !== undefined ? JSON.stringify(job.params) : null,
+    job.printerId,
+    job.profileId,
+    job.state,
+    job.stage ?? null,
+    job.error ? JSON.stringify(job.error) : null,
+    job.modelPath ?? null,
+    job.gcodePath ?? null,
+    job.timings?.length ? JSON.stringify(job.timings) : null,
+    job.filament ? JSON.stringify(job.filament) : null,
+    job.notes ?? null,
+    now,
+    now,
+  );
 }
 
 export const HISTORY_STATES = ["done", "failed", "canceled"] as const;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { queueMode } from "./queue-mode.ts";
+import { queueMode, REDIS_QUEUE_RETIRED } from "./queue-mode.ts";
 
 describe("queueMode", () => {
   test("defaults to sqlite", () => {
@@ -9,9 +9,10 @@ describe("queueMode", () => {
     expect(queueMode({ CONVEYOR_QUEUE: "" })).toBe("sqlite");
   });
 
-  test("runs redis only when asked, and needs no other flag for either", () => {
-    expect(queueMode({ CONVEYOR_QUEUE: "redis" })).toBe("redis");
+  test("refuses redis, saying the Redis queue was retired and how its jobs move", () => {
     expect(queueMode({ CONVEYOR_QUEUE: "sqlite" })).toBe("sqlite");
+    expect(() => queueMode({ CONVEYOR_QUEUE: "redis" })).toThrow(REDIS_QUEUE_RETIRED);
+    expect(REDIS_QUEUE_RETIRED).toStartWith("CONVEYOR_QUEUE=redis is no longer supported");
   });
 
   test("refuses an unknown mode", () => {
@@ -32,12 +33,11 @@ describe("the compose file", () => {
     },
   );
 
-  test.each(["api", "worker"])(
-    "lets %s start without the redis service, which the sqlite queue never uses",
-    (name) => {
-      expect(service(name)).toContain("redis: { condition: service_healthy, required: false }");
-    },
-  );
+  test("gives Redis only to the worker, which reads it once to move an old queue, and never needs it", () => {
+    expect(service("worker")).toContain("redis: { condition: service_healthy, required: false }");
+    expect(service("worker")).toContain("- REDIS_URL=redis://redis:6379");
+    expect(service("api")).not.toContain("redis");
+  });
 
   test("starts redis only with the redis profile", () => {
     expect(service("redis")).toContain('profiles: ["redis"]');

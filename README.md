@@ -16,7 +16,7 @@ Clone with `--recurse-submodules`, set a password and a signing secret in `.env`
 - `SPEC.md` — product spec & milestones
 - `docs/PLUGINS.md` — stage contracts (Generator / Slicer / Transport)
 - `docs/SEQUENCE.md` — a job's trip through the pipeline
-- `docs/DATA-MODEL.md` — persistence (SQLite, optional Redis) & storage choice
+- `docs/DATA-MODEL.md` — persistence (SQLite) & storage choice
 - `docs/adr/0001-plugin-isolation.md` — in-process adapters, isolated engines
 - `docs/adr/0002-dual-model-preview.md` — client procedural preview + server exact model
 
@@ -37,7 +37,7 @@ bun install
 bun run typecheck      # tsc --noEmit across the workspace
 ```
 
-For a no-engines local run (stub mode — no OpenSCAD/Orca or Redis needed), from the repo root:
+For a no-engines local run (stub mode — no OpenSCAD/Orca needed), from the repo root:
 
 ```bash
 mkdir -p data

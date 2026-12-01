@@ -87,7 +87,6 @@ services:
     cap_drop: [ALL]
     cap_add: [CHOWN, SETUID, SETGID, DAC_READ_SEARCH]
     environment:
-      - REDIS_URL=redis://redis:6379
       - CONVEYOR_QUEUE=${CONVEYOR_QUEUE:-sqlite}
       - PORT=3000
       - CONVEYOR_HOST=0.0.0.0
@@ -119,8 +118,6 @@ services:
       timeout: 3s
       retries: 3
       start_period: 20s
-    depends_on:
-      redis: { condition: service_healthy, required: false }
 
   worker:
     build: { context: ., dockerfile: packages/worker/Dockerfile }

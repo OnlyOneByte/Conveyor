@@ -2,6 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { REDIS_QUEUE_RETIRED } from "@conveyor/shared";
 import { dbGetPrinterSecrets, dbUpsertPrinter, openDb } from "@conveyor/shared/db";
 import { killGroup } from "@conveyor/shared/node";
 import { enqueueJob } from "@conveyor/shared/queue";
@@ -135,9 +136,36 @@ describe("the worker entry point on the sqlite queue", () => {
     }
   });
 
+  test("exits 1 on CONVEYOR_QUEUE=redis, saying the Redis queue was retired", async () => {
+    dir = mkdtempSync(join(tmpdir(), "conveyor-worker-main-"));
+    const proc = spawnMain({ CONVEYOR_QUEUE: "redis" });
+    try {
+      expect(await within(proc.exited, 10_000, "exit")).toBe(1);
+      expect(await new Response(proc.stderr).text()).toContain(REDIS_QUEUE_RETIRED);
+    } finally {
+      if (proc.exitCode === null) proc.kill("SIGKILL");
+    }
+  });
+
+  test("exits 1 when a Redis install's queue can't be moved yet, naming how to start Redis", async () => {
+    dir = mkdtempSync(join(tmpdir(), "conveyor-worker-main-"));
+    const db = openDb(join(dir, "conveyor.db"));
+    db.prepare("INSERT INTO meta (key, value) VALUES ('queue_mode', 'redis')").run();
+    db.close();
+    const proc = spawnMain({ DB_PATH: join(dir, "conveyor.db") });
+    try {
+      expect(await within(proc.exited, 10_000, "exit")).toBe(1);
+      expect(await new Response(proc.stderr).text()).toContain(
+        "this install ran the Redis queue, and its jobs haven't been moved to SQLite yet, but REDIS_URL is unset",
+      );
+    } finally {
+      if (proc.exitCode === null) proc.kill("SIGKILL");
+    }
+  });
+
   test("exits 1 on a malformed MAX_UPLOAD_BYTES", async () => {
     dir = mkdtempSync(join(tmpdir(), "conveyor-worker-main-"));
-    const proc = spawnMain({ CONVEYOR_QUEUE: "redis", MAX_UPLOAD_BYTES: "abc" });
+    const proc = spawnMain({ MAX_UPLOAD_BYTES: "abc" });
     try {
       expect(await within(proc.exited, 10_000, "exit")).toBe(1);
       expect(await new Response(proc.stderr).text()).toContain("MAX_UPLOAD_BYTES must be");
@@ -166,7 +194,7 @@ describe("the worker entry point on the sqlite queue", () => {
 
   test("exits 1 on a malformed CONVEYOR_SECRETS_KEY", async () => {
     dir = mkdtempSync(join(tmpdir(), "conveyor-worker-main-"));
-    const proc = spawnMain({ CONVEYOR_QUEUE: "redis", CONVEYOR_SECRETS_KEY: "short" });
+    const proc = spawnMain({ CONVEYOR_SECRETS_KEY: "short" });
     try {
       expect(await within(proc.exited, 10_000, "exit")).toBe(1);
       expect(await new Response(proc.stderr).text()).toContain("[secrets] refusing to start");

@@ -22,8 +22,6 @@ export interface JobStatusEvent {
   seq?: number;
 }
 
-export const JOB_QUEUE = "conveyor-jobs";
-
 export const JOB_STREAM_CLOSE = {
   finished: 1000,
   failed: 1011,
@@ -32,13 +30,3 @@ export const JOB_STREAM_CLOSE = {
   sessionEnded: 4401,
   unknownJob: 4404,
 } as const;
-
-export function jobChannel(jobId: string): string {
-  return `job:${jobId}:status`;
-}
-
-export function jobSnapshotKey(jobId: string): string {
-  return `job:${jobId}`;
-}
-
-export const ACTIVE_JOBS_KEY = "jobs:active";

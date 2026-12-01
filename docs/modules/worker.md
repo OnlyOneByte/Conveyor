@@ -1,8 +1,8 @@
 # packages/worker
 
-The worker that drives a job through generate, slice and transport, on the SQLite queue by default or on BullMQ
-when `CONVEYOR_QUEUE=redis` ([main.ts and mode.ts](#maints-and-modets)). Code in this package carries no
-comments; the reasons behind it live here, one section per file.
+The worker that drives a job through generate, slice and transport, on the SQLite job queue
+([main.ts and mode.ts](#maints-and-modets)). Code in this package carries no comments; the reasons behind it
+live here, one section per file.
 
 ## Dockerfile
 
@@ -34,48 +34,35 @@ Engine verification details: [archive/M1-WORKER-ENGINES.md](../archive/M1-WORKER
 
 ## main.ts and mode.ts
 
-`main.ts` is the image's entry point. It picks the queue with `queueMode` from `@conveyor/shared`, which reads
-`CONVEYOR_QUEUE` (`sqlite`, the default, or `redis`), logs it, and starts `startRedisWorker` (`index.ts`, BullMQ) or `startSqliteWorker`. That work is `startWorker(env)`, which tests call in process; only the image's run of the file exits on an error and installs the signal handlers. Anything else exits with
-code 1. Before it opens the database it also checks `CONVEYOR_RETENTION_DAYS` (`retentionDays`),
-`CONVEYOR_ENGINE_TIMEOUT_MS` (`engineTimeoutMs`) and the Elegoo settings `ELEGOO_START_TIMEOUT_MS`,
-`ELEGOO_STATUS_TIMEOUT_MS` and `ELEGOO_WS_PORT` (`checkPluginSettings` from `@conveyor/plugin-registry`), and
-exits with code 1 on a bad value rather than failing jobs later. In `sqlite` mode it also parses `WORKER_CONCURRENCY` once, as a positive integer (default 2), and exits
-with code 1 on anything else, because `NaN` would remove the engine cap and `0` would run nothing. `SIGTERM` or
-`SIGINT` calls `stop()` and exits 0 once it returns. In `sqlite` mode that is once every running job has been
-released ([loop.ts](#loopts)); in `redis` mode `stop()` waits for BullMQ's running jobs to finish. Either way it
-then waits, for at most 2 s, for any engine `SIGKILL` still in its grace (`settleGroupKills`), so an engine that
-ignored `SIGTERM` is not left running after the worker exits. A `SIGKILL` is dropped once the engine has exited and
-closed its output and its process group is empty (`kill(-pid, 0)` answers `ESRCH`), so a recycled group id is never signalled and an engine that stopped on `SIGTERM` adds no wait. The handler is
-installed with `process.once`, so a second signal during the grace period kills the process at once. In `sqlite`
-mode a job caught between intent and marker is then failed by the reaper with its printer held, as for any crash
-in that window. In `redis` mode a killed job stalls, BullMQ fails it and the Redis reaper records it with
-`ORPHAN_REASON`, with no hold ([redis-reaper.ts](#redis-reaperts)).
-The api reads the mode through the same `queueMode`, so the two cannot parse it differently. Compose passes one
-`${CONVEYOR_QUEUE:-sqlite}` to both the api and the worker, so in a normal install they always run the same
-queue, and starts the `redis` service only with the `redis` profile; `queue-mode.test.ts` checks both.
+`main.ts` is the image's entry point. That work is `startWorker(env)`, which tests call in process; only the
+image's run of the file exits on an error and installs the signal handlers. It always starts the SQLite worker
+loop (`startSqliteWorker`, [sqlite.ts](#sqlitets)) and logs `conveyor worker queue: sqlite`.
 
-Before it starts either loop, `main.ts` asks `strandedJobs` (`stranded.ts`) whether the other queue still holds
-work. In `redis` mode it counts unsettled rows in the SQLite `jobs` table. Redis mode writes only settled rows, so
-any other row was left by the SQLite queue. In `sqlite` mode it counts BullMQ's waiting, delayed, prioritized,
-active and waiting-children jobs in `conveyor-jobs`, giving Redis `REDIS_CHECK_MS` (3 s) to answer. A count above
-zero exits with code 1 and a message naming the count and the mode to switch back to
-([self-hosting.md](../self-hosting.md#switching-the-job-queue)).
+Before it opens the database it checks its settings and exits with code 1 on a bad value rather than failing jobs
+later:
 
-Each start that passes records its mode in the `queue_mode` row of `meta`, and `lastQueueMode` reads it back. In
-`sqlite` mode that row decides what happens when Redis can't be asked. Redis is counted whenever `REDIS_URL` is set
-and Redis answers, whatever the row says, so a switch back from `redis` still refuses while Redis holds jobs:
+- `CONVEYOR_QUEUE`, through `queueMode` from `@conveyor/shared`, which the api calls too, so the two cannot parse
+  it differently. Only `sqlite` (or unset) is accepted. `CONVEYOR_QUEUE=redis` exits with `REDIS_QUEUE_RETIRED`
+  ([shared.md](shared.md#queue-modets)); any other value with `CONVEYOR_QUEUE must be sqlite, got <value>`.
+- `CONVEYOR_RETENTION_DAYS` (`retentionDays`), `CONVEYOR_ENGINE_TIMEOUT_MS` (`engineTimeoutMs`) and the Elegoo
+  settings `ELEGOO_START_TIMEOUT_MS`, `ELEGOO_STATUS_TIMEOUT_MS` and `ELEGOO_WS_PORT` (`checkPluginSettings` from
+  `@conveyor/plugin-registry`).
 
-| `queue_mode` | The database | In `sqlite` mode |
-| --- | --- | --- |
-| `sqlite` | any | Redis is counted if it answers; one that can't be reached, or no `REDIS_URL`, logs a warning or nothing and the worker starts |
-| `redis` | any | Redis must answer with nothing waiting, or the worker exits 1 |
-| none | a settled row with no `job_events` of its own, newer than every event (what Redis mode writes), or no `job_events` at all with a `worker_heartbeat` or `retention:started_at` row (an earlier worker ran, but no SQLite job has events) | the same as `redis` |
-| none | anything else (fresh, or a SQLite-queue install from before the marker) | the same as `sqlite` |
+It then opens the database and runs `moveRedisQueue` ([redis-import.ts](#redis-importts)) before anything can be
+claimed. A refusal from it closes the database and exits with code 1. After that it parses `WORKER_CONCURRENCY`
+once (`workerConcurrency`, `mode.ts`), as a positive integer (default 2), and exits with code 1 on anything else,
+because `NaN` would remove the engine cap and `0` would run nothing.
 
-So an upgraded Redis-mode install can't start the SQLite queue while Redis is down and holding jobs. Its
-refusal says to start Redis once (`docker compose --profile redis up -d`) or to keep `CONVEYOR_QUEUE=redis`.
+`SIGTERM` or `SIGINT` calls `stop()` and exits 0 once it returns, which is once every running job has been
+released ([loop.ts](#loopts)). It then waits, for at most 2 s, for any engine `SIGKILL` still in its grace
+(`settleGroupKills`), so an engine that ignored `SIGTERM` is not left running after the worker exits. A `SIGKILL`
+is dropped once the engine has exited and closed its output and its process group is empty (`kill(-pid, 0)`
+answers `ESRCH`), so a recycled group id is never signalled and an engine that stopped on `SIGTERM` adds no wait.
+The handler is installed with `process.once`, so a second signal during the grace period kills the process at
+once. A job caught between intent and marker is then failed by the reaper with its printer held, as for any crash
+in that window.
 
-In both modes `main.ts` starts `startHeartbeat` (`heartbeat.ts`). It writes `{ at, engines }` to the
+`main.ts` also starts `startHeartbeat` (`heartbeat.ts`). It writes `{ at, engines }` to the
 `worker_heartbeat:<id>` row of the `meta` table at start and every 15 seconds. `<id>` is `CONVEYOR_WORKER_ID`, or
 else the host name, so each worker has its own row; two workers outside containers on one machine need distinct
 `CONVEYOR_WORKER_ID`s. Each beat looks for every engine's binary again
@@ -86,43 +73,89 @@ before it recreates a container) removes its own row, so only a worker that died
 fails is logged and never stops the worker. The api's `GET /health/deep` reads these rows and ages them on its own clock, so the api and the workers
 must share a clock (one host, or synced clocks).
 
+## redis-import.ts
+
+The one-way move of the retired Redis queue's jobs into SQLite (`moveRedisQueue`). `startWorker` runs it once
+per start, before the worker claims anything. It is kept for this release and the next, with `bullmq`, `ioredis`
+and the worker's `REDIS_URL`; a follow-up removes them, so an install that skips a release must stop at this
+one first ([self-hosting.md](../self-hosting.md#upgrading-to-the-release-that-retires-the-redis-queue)).
+
+- **When it runs.** It does nothing once `meta.redis_imported_at` is set. Otherwise it decides whether this
+  install ran the Redis queue (`ranRedisBefore`): `meta.queue_mode` is `redis`, or, with no `queue_mode` row,
+  the database shows what the Redis queue left behind: a settled `jobs` row with no `job_events` of its own,
+  newer than every event, or no `job_events` at all with a `worker_heartbeat` or `retention:started_at` row in
+  `meta`.
+- **Reading.** With `REDIS_URL` set, it connects read-only, giving Redis `REDIS_CHECK_MS` (3 s) to connect, and
+  reads every BullMQ job of the `conveyor-jobs` queue in `waiting`, `prioritized`, `delayed`, `waiting-children`
+  and `active` (a paused queue's jobs are among `waiting`), each job's `job:<id>` snapshot and whether its
+  `job:<id>:cancel` key is set, and the ids in `jobs:active` that BullMQ no longer has.
+- **Writing.** One SQLite transaction (`importRedisQueue`), oldest `job.timestamp` first. An id that already has a
+  `jobs` row is skipped.
+
+  | Redis job | In SQLite |
+  | --- | --- |
+  | `waiting`, `prioritized`, paused or `delayed` (a held or busy printer) | `queued`, through `enqueueJob` with `created_at` set to the job's own timestamp, so per-printer order is kept. A printer hold already lives in SQLite and keeps the job waiting at `takePrinterSlot` |
+  | any of those with its cancel key set | `canceled` (`queuedCancelRecord`) |
+  | `active` (its worker was stopped for the upgrade), or an id only in `jobs:active` | `failed` with `ORPHAN_REASON`, "the worker stopped before recording how this job ended; check the printer before you retry", at the stage from its snapshot. If that snapshot reached `transferring` or `printing`, its printer is held with `IMPORT_HOLD_REASON`: "the worker stopped while this job was sending to or printing on this printer, before the Redis queue was moved to SQLite; check the printer before releasing it" |
+  | a job whose request doesn't parse (`jobRequestSchema`) | `failed` with "its request couldn't be read when the Redis queue was moved to SQLite" |
+
+  Then it releases every `retried_by` claim whose retry has no `jobs` row (`dbReleaseRetry`): the Redis-era api
+  claimed the retry and then failed before enqueueing it, so the original returns to **Needs you**. Its `Queue`
+  is opened with `skipMetasUpdate`, so reading writes nothing to Redis.
+
+  In the same transaction it sets `meta.redis_imported_at` (the time and the counts, `released` included) and `meta.queue_mode` to
+  `sqlite`, then logs one line, such as
+  `moved the Redis queue to SQLite: 3 queued, 0 canceled, 1 failed (1 printer(s) held), 0 already in SQLite`.
+- **After it ran.** Redis is never read again, even with `REDIS_URL` still set, and Redis itself is left
+  untouched.
+- **Refusals.** When the install ran Redis but `REDIS_URL` is unset, or Redis can't be reached, it writes nothing
+  and the worker exits 1 with "refusing to start: this install ran the Redis queue, and its jobs haven't been
+  moved to SQLite yet, but …", then the fix and the upgrade section's link. With `REDIS_URL` unset the fix is
+  "Set REDIS_URL for the worker to the Redis the old release used (Compose's is redis://redis:6379)"; with Redis
+  unreachable it is "Start Redis once (docker compose --profile redis up -d redis)". Nothing is half-moved.
+- **An install that never ran Redis.** With no `REDIS_URL` it reads nothing. With `REDIS_URL` set but Redis
+  unreachable (the default Compose stack, where the `redis` service stays under its profile) it logs one
+  warning. A Redis that does answer is read and moved as above. Either way it records `redis_imported_at`, so it
+  never looks again.
+
 ## printer-lock.ts
 
-In Redis mode `printStage` takes a per-printer lock before the idle check and releases it in a `finally` once the
-print settles, so two workers never upload to or start one printer at once (the SQLite queue's `TAKE_SLOT` already
-serializes printers). The lock is `printer:<id>:lock`, set with `SET NX PX 60000` to a token per job; a timer renews
-it every 20 s, and renew and release are Lua scripts that only touch the key while it still holds the job's token.
+`printerLock(store, options)` is the per-printer lock of the pipeline's queue-less path: `printStage` takes it when
+the run has no `queue` hooks, which only tests build. The SQLite queue never uses it, because its `TAKE_SLOT`
+already serializes printers ([queue-deps.ts](#queue-depsts)). No lock store ships; tests pass an in-memory
+`LockStore`. The lock is `printer:<id>:lock` with a token per job and a 60 s lease, renewed every 20 s; renew and
+release only touch the key while it still holds the job's token. `printStage` takes the lock before the idle check
+and releases it in a `finally` once the print settles. A job whose printer is locked waits, polling every 2 s,
+until it gets the lock or is canceled. Before each claim the lock checks the printer's SQLite hold again, and
+refuses the job with `printer is on hold: <reason>` while one is set. `confirm()` fails the print with
+`PrintNotStartedError` ("the printer lock was lost before the print started, so nothing was started") once the
+lease is lost or went unrenewed for 60 s. `pause` is the abortable wait the lock polls with; `queue-deps.ts` uses
+it too.
+
 A canceled print is stopped (`stopPrinter`, `stop.ts`) before that `finally` releases the lock, so the next job
-waiting for the printer doesn't find it still printing and fail as busy. `settleError` then reuses that stop's result
-(`run.stop`) instead of sending a second one. A lost lease, or a print that ends any way other than a cancel, sends
-no stop. The wait for the stop is bounded at 20 s (`STOP_BOUND_MS`, above the shipped transports' 15 s cancel
-timeout), because `TransportPlugin.cancel` doesn't require a bound of its own. When the bound expires, the worker
-aborts the signal it passed to `cancel()` before it releases the lock, so a late stop can't reach the printer
-after the next job has started on it. A stop that hasn't answered by then
-releases the lock and settles the job `failed`: "cancel requested but the printer did not confirm the stop: no answer
-within 20000 ms; check the printer".
-A job whose printer is locked by another job is not claimed into a slot to wait for it. Before it starts, `waitOutHold` checks the lock key (`printerBusy`). If the key is set, the job goes back to the queue (`moveToDelayed` for `HOLD_RECHECK_MS`) and is shown `queued` with "waiting: the printer is busy with another job", the same way a held printer waits. So a print in progress, plus a job queued behind it, doesn't stop other printers' jobs from slicing (#10). A job that still finds the printer locked when it reaches `printStage` waits there, polling every 2 s, until it gets the lock or is canceled. That only happens when the printer became busy while the job was slicing. A worker that
-dies stops renewing, so its lock expires within 60 s. Before each lock claim the worker checks the printer's SQLite
-hold again, and refuses the job with `printer is on hold: <reason>` while one is set. That covers a hold placed
-while the job was modelling or slicing; one placed before the job was claimed already kept it queued (see
-[index.ts](#indexts)). On the SQLite queue, a hold placed mid-job makes the sliced job wait at `takePrinterSlot`
-instead. When a transport throws
+waiting for the printer doesn't find it still printing and fail as busy. `settleError` then reuses that stop's
+result (`run.stop`) instead of sending a second one. The wait for the stop is bounded at 20 s (`STOP_BOUND_MS`,
+above the shipped transports' 15 s cancel timeout), because `TransportPlugin.cancel` doesn't require a bound of
+its own. When the bound expires, the worker aborts the signal it passed to `cancel()` and settles the job
+`failed`: "cancel requested but the printer did not confirm the stop: no answer within 20000 ms; check the
+printer".
+
+On the SQLite queue a hold placed mid-job makes the sliced job wait at `takePrinterSlot`. When a transport throws
 `PrintMayHaveStartedError` (Moonraker's print start gave no answer, or Elegoo's `START_PRINT` was sent but not
-acknowledged), `printStage` holds the printer in either queue
-mode, with that error as the reason, until someone releases it.
+acknowledged), `printStage` holds the printer, with that error as the reason, until someone releases it.
 
 ## printer-files.ts
 
 After every print `printStage` starts settles (done, failed, or canceled on the printer), and while the printer lock or the SQLite slot is
 still held, `prunePrinter` calls the transport's `pruneFiles` with the names to keep. `filesToKeep` builds them
 from `CONVEYOR_PRINTER_KEEP_FILES` (default 5, decimal digits only, parsed with zod in `printerKeepFiles`): this job's `printerFileName` plus the printer's most recent
-earlier jobs that got past slicing (`dbListJobs` with `reachedPrinter`: a `done` row, which on Redis is recorded with no stage, or any row whose stage is `transport`; a job canceled while queued or reaped before any stage, recorded with no stage, does not count), up to that many. Jobs
+earlier jobs that got past slicing (`dbListJobs` with `reachedPrinter`: a `done` row, which the retired Redis queue recorded with no stage, or any row whose stage is `transport`; a job canceled while queued or reaped before any stage, recorded with no stage, does not count), up to that many. Jobs
 that failed while generating or slicing never put a file on the printer, so they don't use up a place. At 0 it
 names none, but the transport still spares whatever file the printer has loaded, and Klipper keeps a finished
 print's file loaded, so on Moonraker that file goes at a later cleanup rather than at settle. The prune is
 skipped for a canceled run, a submit that threw `PrintNotStartedError` (refused, or its lock lost before START)
-or `PrintMayHaveStartedError`. Just before pruning it calls `ctx.confirmStart()`, the Redis lock's token check,
-and leaves the files alone if the lock was lost, so a job that lost the printer never deletes the file the
+or `PrintMayHaveStartedError`. Just before pruning it calls `ctx.confirmStart()`, the printer lock's token check on the queue-less path
+([printer-lock.ts](#printer-lockts)), and leaves the files alone if the lock was lost, so a job that lost the printer never deletes the file the
 job now holding it uploaded. A prune that throws or passes its 60 s timeout is logged in the worker log, naming
 any files it did remove, and never fails the job. `printerKeepFiles` parses the variable when the worker starts
 and stops it, naming the variable, on anything but a whole number 0 or more.
@@ -131,7 +164,7 @@ and stops it, naming the variable, on anything but a whole number 0 or more.
 
 The worker logs through pino: one JSON line per message, with `level` as a name, an ISO `time` and
 `"service":"worker"`. `jobLog(jobId)` gives a job's pipeline its `log`, so every line about a job carries its
-`jobId`: the Redis worker builds one per job, and the SQLite loop asks `sqliteBase`'s `logFor`. Lines from the
+`jobId`: the SQLite loop asks `sqliteBase`'s `logFor` for one per job. Lines from the
 printer lock, reaper, retention and heartbeat carry a `component`. The per-stage and settled events keep
 `job-log.ts`'s `jsonLine`, which writes the same `time` and `level` fields.
 
@@ -139,72 +172,7 @@ printer lock, reaper, retention and heartbeat carry a `component`. The per-stage
 
 `startSqliteWorker(env, concurrency)` starts `startQueueWorker` on the database `DB_PATH` names, with the
 parsed concurrency, `DATA_DIR` and a unique owner (host, pid and a random id). `sqliteBase` resolves job targets and
-printers from that database, as the BullMQ worker does from its own connection.
-
-## index.ts
-
-The BullMQ worker, used when `CONVEYOR_QUEUE` is `redis`. `startRedisWorker(env, deps)` reads `REDIS_URL`,
-`DATA_DIR`, `DB_PATH` and `WORKER_CONCURRENCY` from `env`; `deps` supplies the Redis clients, the work-dir
-`mkdir` and the queue name, so tests run it on real Redis with their own queue. `stop()` closes the worker and
-its two connections. `redisPrinterDeps(db, env)` builds the job's printer lookups, hold and keep set the way
-`sqliteBase` does, parsing `CONVEYOR_PRINTER_KEEP_FILES` before any Redis connection is opened.
-
-- A queued job's payload is external input. `readJobPayload` (`job-payload.ts`) parses it with
-  `jobRequestSchema` from `@conveyor/shared`, the same schema `POST /jobs` uses. A payload that does not
-  parse publishes a `failed` status at the `generator` stage and fails the BullMQ job; the pipeline never runs.
-- **A held printer at claim time** (`hold-wait.ts`): once the payload parses, and before the control connection,
-  the work dir or any modelling, `waitOutHold` reads the printer's SQLite hold. This catches a hold placed after
-  `POST /jobs` passed its `409` check, so the job waits queued until Release hold, as on the SQLite queue.
-  - **While held:** the job goes back to BullMQ as `delayed` for `HOLD_RECHECK_MS` (5 s), then is claimed and
-    checked again. No attempt is used and nothing is recorded in history.
-  - **Shown waiting:** the first check publishes `queued` with "waiting: the printer is on hold (<reason>)", so
-    the job is on `/jobs/active` and `GET /jobs/:id`, with a Cancel button and no start estimate. Later checks
-    publish nothing while that status stands.
-  - **Cancel:** a cancel between checks removes the delayed job. One that lands during a check sets the cancel
-    key, and the check settles the job `canceled` straight away instead of waiting again.
-  - **After Release hold:** the first check that finds the printer free promotes that printer's older delayed
-    jobs, oldest first, and goes back behind them, so the oldest jobs are released first. With several worker
-    slots they then start side by side, and the printer lock decides which prints first. A job another slot has
-    already promoted is skipped; any other failure to promote fails the claimed job, like other errors before
-    the pipeline.
-- Every step before the pipeline settles the same way when it throws: parsing the payload, creating the work
-  dir and subscribing to the job's control channel. The job is recorded `failed` in SQLite at the `generator`
-  stage, with the error as its reason, so it shows in history and Needs you; then `failed` is published. A
-  payload that does not parse is recorded with whatever generator, printer and profile ids it does carry,
-  and `unknown` for the rest. The per-job control connection is closed whatever happens.
-- `recordTerminal` writes the settled job to SQLite. Notes go to `notes` in every state. Only a failed job
-  has an `error`, and its reason is the stage's own failure reason with no notes mixed in.
-- It starts the reaper below: one sweep at start, then every `REAPER_INTERVAL_MS` (one minute).
-
-## redis-reaper.ts
-
-On Redis a job only gets its SQLite row when it settles, so a job whose worker dies without recording an end
-state would otherwise appear nowhere: not in history and not in Needs-you (#383). Each sweep does two things.
-
-- **Jobs that died.** For each id in `ACTIVE_JOBS_KEY` with no SQLite row, the reaper asks BullMQ. A job still
-  `waiting`, `active`, `delayed`, `prioritized` or `waiting-children` is left alone, and so is one whose snapshot
-  is already terminal. Anything else is a job BullMQ gave up on (a stalled job is `failed`; see `WORKER_OPTIONS` below)
-  or no longer has. It is recorded `failed` at its last stage with `ORPHAN_REASON`:
-  "the worker stopped before recording how this job ended; check the printer before you retry". Its request
-  comes from the BullMQ job when there is one; without one the generator is `unknown` and the printer and
-  profile are empty. If that write took effect, the same failure is published as a status, so the snapshot,
-  the active set and any open WebSocket settle too.
-- **A retry that died.** When the job just recorded was a retry, its original's `retried_by` claim is released,
-  so the original failure, with its real error, returns to Needs-you. The dead retry is dismissed, so Needs-you
-  shows the job once. Its history row stays.
-- **Claims whose retry was never queued.** `dbListUnrecordedRetryClaims` lists claims whose retry has no row.
-  A claim whose retry BullMQ also lacks is released on the second sweep in a row that finds it missing, so a
-  claim made just before its `add` isn't cut short.
-
-The production `Worker` is created with `WORKER_OPTIONS` (`maxStalledCount: 0`). BullMQ's default of 1
-would move a job whose worker died back to `waiting` and run it again from the start, which re-sends a print
-that may already be on the bed. With 0, BullMQ marks the job `failed` on the first stall, and the reaper
-records it with `ORPHAN_REASON`, so a person checks the printer before retrying.
-
-Several workers may each run the reaper. Recording writes the row only while the job has no settled row
-(`dbRecordJob` with `unlessSettled`), and the reaper publishes, releases the retry claim and dismisses only when
-that write took effect. A second terminal publish is refused too, and releasing a claim is conditional on its
-holder, so overlapping sweeps agree.
+printers from that database.
 
 ## pipeline.ts
 
@@ -214,13 +182,13 @@ holder, so overlapping sweeps agree.
   `canceled`, `failed` or `lease lost`), the stage it ended in, the total duration, each stage's duration and,
   for `failed`, the reason.
 - Every status a transport yields while a print is watched calls `printerSeen(printerId)` before it is handled,
-  so a printer that is printing keeps a fresh `lastSeenAt` without a probe. `index.ts` and `sqlite.ts` wire it
+  so a printer that is printing keeps a fresh `lastSeenAt` without a probe. `sqlite.ts` wires it
   to `markPrinterSeen` (`printer-target.ts`). `transferring` does not count: Moonraker and Elegoo yield it
   before they contact the printer. A stream that fails before the printer's first status marks nothing.
 - A failed last-seen write never fails the print. It is logged, and noted once on the job
   (`SEEN_WRITE_FAILED`).
 - After slicing, and again when a job resumes from its stored G-code, the worker calls
-  `PipelineDeps.readFilament(gcodePath)` (`readFilamentUse` in both modes) and keeps the result for the job's
+  `PipelineDeps.readFilament(gcodePath)` (`readFilamentUse`) and keeps the result for the job's
   history row. A read that fails is noted on the job (`FILAMENT_NOT_READ`) and never fails it; G-code without
   the estimate records nothing. Filament reported by the printer itself is not read.
 
@@ -230,18 +198,18 @@ holder, so overlapping sweeps agree.
 
 ## settle.ts
 
-- History is written before the terminal status is published, so a job the bus calls `done`, `canceled` or
+- History is written before the terminal status is published, so a job whose status says `done`, `canceled` or
   `failed` has already been offered to SQLite.
 - The history write gets 3 attempts, waiting `historyRetryMs` (default 250 ms) and then twice that between
   them.
 - A settled job publishes its notes as the status `message`, in every state; a failed job's `error.reason`
   carries only the stage's reason.
 - When every attempt fails, `history not recorded after 3 attempts: <error>` is added to the job's notes, so
-  it appears in the published status, and the job then rejects so BullMQ marks it failed. A failed job
+  it appears in the published status, and the job then rejects. A failed job
   rejects with an `AggregateError` carrying both its stage error and the history error.
 - A materialized profile that cannot be removed after slicing does not fail the job; it is added to the
   job's notes, which appear in the terminal status message.
-- A failed job, in either queue mode, removes everything in its work directory but `engine.log`, so the job
+- A failed job removes everything in its work directory but `engine.log`, so the job
   page keeps its **Engine log** download; a failure before any engine ran removes the whole directory. A
   canceled job removes it all. The retention reaper removes what a failed job kept, like any finished job's
   folder. A job the queue reaper cancels without a worker (`queue/reaper.ts`) keeps whatever its folder holds
@@ -273,7 +241,7 @@ holder, so overlapping sweeps agree.
   It deletes at most `pruneBatch` (`PRUNE_BATCH`, 5,000) events, oldest first, per write transaction, and
   waits `prunePauseMs` (100 ms) between batches, so a backlog never holds the write lock long enough for the
   api's `busy_timeout` (5 s) to run out. Only one sweep runs at a time, and `stop()` ends it after its batch.
-  The sweep lives in the worker because only the worker runs a loop in SQLite mode; a failure is logged and
+  The sweep lives in the worker because only the worker runs a loop; a failure is logged and
   retried on the next tick.
 - **Known limits.** An orphan is only claimed while an engine slot is free, because `claimJob` cannot ask for
   orphans alone. An idle worker takes the write lock for each claim attempt, without the design's read-only
@@ -293,8 +261,8 @@ holder, so overlapping sweeps agree.
 ## queue-deps.ts
 
 `queueDeps` turns a claimed SQLite lease into the pipeline's status, history and cancel deps, plus the
-`queue` hooks the print and settle steps call. `startQueueWorker` builds one per job. The Redis path does
-not pass `queue`, so it is unchanged.
+`queue` hooks the print and settle steps call. `startQueueWorker` builds one per job. Only the pipeline's queue-less path, which tests
+build, runs without `queue` ([printer-lock.ts](#printer-lockts)).
 
 | Step | On the SQLite queue |
 | --- | --- |
@@ -314,7 +282,7 @@ fails with that error and the printer is not held. If that fenced write changes 
 `LeaseLostError` and settles nothing.
 
 A canceled job's history records no `model_path` or `gcode_path`, because its work directory has already
-been removed, as on Redis. So its receipt shows no download buttons that would answer 410.
+been removed. So its receipt shows no download buttons that would answer 410.
 
 ## profile.ts
 
@@ -339,9 +307,3 @@ been removed, as on Redis. So its receipt shows no download buttons that would a
 `buildRegistry` from `@conveyor/plugin-registry` (`plugins/registry/builtin`) registers every bundled plugin.
 The worker is the only process that runs the adapters; the api builds the same registry but only reads it
 ([ADR 0001](../adr/0001-plugin-isolation.md): in-process adapters, isolated engines).
-
-## status.ts
-
-`StatusBus` takes the Redis client it writes with. `StatusBus.publish` sends a job status event to the Redis bus and writes the durable snapshot, so a
-reconnecting PWA can `GET /jobs/:id`. State is the contract: every transition is exactly one of these
-messages, forwarded verbatim to the WebSocket.

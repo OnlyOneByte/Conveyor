@@ -5,16 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dbRecordJob, openDb } from "@conveyor/shared/db";
 import { z } from "zod";
-import { dropsItsRedisKeys } from "../../../shared/test/helpers/index.ts";
 import { type BootedApi, bootApi } from "../../test/helpers/booted-api.ts";
-
-const url = process.env.REDIS_URL;
-if (!url && process.env.CI)
-  throw new Error("REDIS_URL must be set in CI for the Redis job history tests");
 
 const modes: { name: string; skip: boolean; env: Record<string, string> }[] = [
   { name: "sqlite", skip: false, env: { CONVEYOR_QUEUE: "sqlite" } },
-  { name: "redis", skip: !url, env: { CONVEYOR_QUEUE: "redis", REDIS_URL: url ?? "" } },
 ];
 
 const listed = z.array(
@@ -102,5 +96,3 @@ for (const mode of modes) {
     },
   );
 }
-
-dropsItsRedisKeys();
