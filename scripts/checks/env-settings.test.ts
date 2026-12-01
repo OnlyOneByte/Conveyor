@@ -5,7 +5,9 @@ import {
   allowedSeen,
   code,
   composeValueProblems,
+  DEV_ONLY,
   DOCS_ONLY,
+  devOnlyIn,
   docs,
   example,
   FIXED_IN_COMPOSE,
@@ -18,11 +20,39 @@ import {
   ROOT,
   readers,
   SHARED_READERS,
+  SHIPPED,
   servicesOf,
   settings,
   unnamedKeys,
   unresolved,
 } from "./env-settings.ts";
+
+describe("dev-only settings stay out of what ships", () => {
+  test("docker-compose.yml and every Dockerfile are checked", () => {
+    expect(SHIPPED).toEqual([
+      "docker-compose.yml",
+      "packages/api/Dockerfile",
+      "packages/web/Dockerfile",
+      "packages/worker/Dockerfile",
+    ]);
+  });
+
+  test("none of them names a dev-only setting", () => {
+    expect(SHIPPED.flatMap((path) => devOnlyIn(path))).toEqual([]);
+  });
+
+  test("a Compose line or Dockerfile ENV that sets one is refused", () => {
+    const compose = "services:\n  api:\n    environment:\n      - CONVEYOR_SEED_DEMO_PRINTERS=1\n";
+    expect(devOnlyIn("docker-compose.yml", compose)).toEqual([
+      "docker-compose.yml: CONVEYOR_SEED_DEMO_PRINTERS",
+    ]);
+    expect(devOnlyIn("packages/worker/Dockerfile", "ENV CONVEYOR_ENGINE_STUB=1\n")).toEqual([
+      "packages/worker/Dockerfile: CONVEYOR_ENGINE_STUB",
+    ]);
+    expect(devOnlyIn("x", "ENV CONVEYOR_ENGINE_STUBBED=1\n")).toEqual([]);
+    expect(Object.keys(DEV_ONLY).length).toBeGreaterThan(0);
+  });
+});
 
 describe("every setting the api and worker read", () => {
   test("every env read names its setting, so the scan sees it", () => {
