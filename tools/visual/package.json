@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "gifenc": "^1.0.3",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "pngjs": "^7.0.0"
   },
   "devDependencies": {
